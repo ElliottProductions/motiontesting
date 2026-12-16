@@ -482,7 +482,7 @@ function setTilt(on,msg){tiltOn=on;lastHead=null;tiltBtn.setAttribute('aria-pres
 // scaled up (a ~25 cm push ≈ 2.5 ft) and stops the instant the phone stops. Between pushes nothing is tracked, so
 // nothing can drift. Pulling the phone toward you from a still start moves you back the same way. Movement is measured along the floor in the
 // direction you're facing, whatever the phone's tilt.
-const PUSH_MIN=.8,EASE_MIN=.25,EASE_HOLD=.12,SMOOTH_T=.15,STILL_E=.35,STILL_T=.3,PUSH_MAX_T=60,TURN_RATE=1,PULL_MAX_T=1,PULL_MOVE_MAX_T=1.5,REST_T=.2,REST_GAP=500,STOP_STILL=.12,TAPER_T=.2,TURN_SLOW_T=.9,FWD_OVER_T=.25,BIAS_T=3,PORTAL_GAIN=(2.5/12)/.25;   // quick-push start (m/s²), gentle-start level (m/s², smoothed) held for EASE_HOLD s, smoothing (s), turning faster than
+const PUSH_MIN=.8,EASE_MIN=.25,EASE_HOLD=.12,SMOOTH_T=.15,STILL_E=.35,STILL_T=.3,PUSH_MAX_T=60,TURN_RATE=1,PULL_MAX_T=1,PULL_MOVE_MAX_T=1.5,REST_T=.2,REST_GAP=500,STOP_STILL=.12,TAPER_T=.12,TURN_SLOW_T=.9,FWD_OVER_T=.25,BIAS_T=3,PORTAL_GAIN=(2.5/12)/.25;   // quick-push start (m/s²), gentle-start level (m/s², smoothed) held for EASE_HOLD s, smoothing (s), turning faster than
 // TURN_RATE rad/s (~57°/s) pauses motion reading, pulls last at most PULL_MAX_T s (PULL_MOVE_MAX_T for a pull that moves you),
 // a pull moves you back only if the phone was held still REST_T s within REST_GAP ms before it started,
 // 'phone is still' = all-direction movement under STILL_E m/s² for STILL_T s (walking's bounce keeps it above), safety limit (s), squares per metre of phone travel
@@ -518,7 +518,8 @@ function onMotion(e){
   // follow a movement until the phone has (nearly) stopped: speed back under 12% of its peak, or a runaway time limit
   const follow=g=>{g.v+=a*dt;g.t+=dt;g.peak=Math.max(g.peak,Math.abs(g.v));
     if(g.ghost)return stillF>=.1||g.t>.6||g.v*g.dir<0;   // the come-back motion is over as soon as the phone settles
-    return g.v*g.dir<=g.peak*.12||(g.t>.3&&stillF>=STOP_STILL)||g.t>(g.ghost?PULL_MAX_T:g.dir>0?PUSH_MAX_T:g.move?PULL_MOVE_MAX_T:PULL_MAX_T)};   // stopped: speed back near zero, or the phone has gone still
+    if(g.dir>0){g.eMax=Math.max(g.eMax||0,eS);const quiet=eF<Math.max(STILL_E,g.eMax*.3);g.qT=quiet?(g.qT||0)+dt:0}   // stopped walking: the shaking has died down to under a third of what your steps made
+    return g.v*g.dir<=g.peak*.12||(g.t>.3&&(g.dir>0?g.qT>=STOP_STILL:stillF>=STOP_STILL))||g.t>(g.ghost?PULL_MAX_T:g.dir>0?PUSH_MAX_T:g.move?PULL_MOVE_MAX_T:PULL_MAX_T)};   // stopped: speed back near zero, or the phone has gone still
   const ended=()=>{restUntil=now+150;lastEnd=now;aS=0;easeT=0};   // a movement is over: the next one starts fresh
   // Turning swings the phone in an arc, which reads as a pull toward you. While you turn: drop any pull, start
   // nothing new, and ignore the arc; if you were already walking you carry on at the same pace through the turn.
@@ -529,7 +530,7 @@ function onMotion(e){
     return}
   // when the phone stops, forward movement glides out over a moment (TAPER_T) instead of stopping dead
   const coast=()=>{if(coastV>.002){portalV=coastV;moveDue+=coastV*PORTAL_GAIN*dt;coastV*=Math.exp(-dt/TAPER_T)}else{coastV=0;portalV=0}};
-  if(push){if(follow(push)){push=null;ended();coast()}else if(push.t>.3&&stillF>0)coast();else{   // after a turn, if you're still walking (footsteps still shaking the phone), ease back up to your pace from before it
+  if(push){if(follow(push)){push=null;ended();coast()}else if(push.t>.3&&push.qT>0)coast();else{   // after a turn, if you're still walking (footsteps still shaking the phone), ease back up to your pace from before it
       if(push.vT!=null){if(eS>STILL_E*3&&push.v<push.vT){push.v+=(push.vT-push.v)*(1-Math.exp(-dt/.45));if(push.vT-push.v<.02)push.vT=null}else push.vT=null}
       coastV=Math.max(0,push.v);portalV=push.v;moveDue+=push.v*PORTAL_GAIN*dt}return}
   if(coastV>0&&!pull)coast();   // phone looks still: hold position while that's confirmed   // distance builds up per sensor reading, not per screen redraw
@@ -1291,7 +1292,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v87</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v88</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
