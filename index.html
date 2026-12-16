@@ -213,9 +213,13 @@ for(let y=0;y<TB;y++)for(let x=0;x<TB;x++){const n=hs(x*3.1+y*17.7)-.5,nv=hs(x*.
   boxINT[y*TB+x]=pack(Math.min(255,150*j)|0,Math.min(255,153*j)|0,Math.min(255,160*j)|0);
   const l=1+(hs(x*.53)-.5)*.16+n*.05;boxLEAF[y*TB+x]=pack(Math.min(255,128*l)|0,Math.min(255,134*l)|0,Math.min(255,144*l)|0)}
 const TRIM=pack(96,102,114);
+// inside walls: the brushed-steel elevator photo (256px), once loaded
+const TI=256;let boxIN=null;
+{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=c.height=TI;const g=c.getContext('2d');g.drawImage(im,0,0,TI,TI);
+  boxIN=new Uint32Array(g.getImageData(0,0,TI,TI).data.buffer).map(p=>(p|0xff000000)>>>0)};im.src='elevin.jpg'}
 // colour of a box face at (u,v) (v=0 top); null where the doors are open
 function boxFace(inner,door,u,v){
-  const base=inner?boxINT:boxEXT,ti=(Math.min(TB-1,v*TB|0))*TB+Math.min(TB-1,u*TB|0);
+  const photo=inner&&boxIN,base=photo?boxIN:inner?boxINT:boxEXT,S=photo?TI:TB,ti=(Math.min(S-1,v*S|0))*S+Math.min(S-1,u*S|0);
   if(!door)return base[ti];
   if(v<DV0){if(!inner&&v>.16&&v<.23&&u>.45&&u<.55)return box.open>.05?pack(70,255,120):pack(255,170,40);   // light above the doors
     return v>DV0-.02&&u>.23&&u<.77?TRIM:base[ti]}
@@ -1297,7 +1301,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v90</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v91</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
