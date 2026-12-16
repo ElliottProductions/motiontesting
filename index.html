@@ -190,6 +190,40 @@ function lampS(x,y){
   if(y==6&&x>=22&&x<=41)return[175,195,255];
   return null}
 const SPR={lamp:makeTex(lampS)},SPRS={lamp:T};
+// ---------- the desert and the elevator box ----------
+// bush: a 256x160 cut-out photo, drawn small and standing on the sand (two copies: as is and mirrored)
+const BUSH_W=256,BUSH_H=160;let BUSH=null;
+{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=BUSH_W;c.height=BUSH_H;const g=c.getContext('2d');g.drawImage(im,0,0,BUSH_W,BUSH_H);
+  const a=new Uint32Array(g.getImageData(0,0,BUSH_W,BUSH_H).data.buffer).map(p=>(p>>>24)>127?(p|0xff000000)>>>0:0);
+  const f=new Uint32Array(a.length);for(let y=0;y<BUSH_H;y++)for(let x=0;x<BUSH_W;x++)f[y*BUSH_W+x]=a[y*BUSH_W+BUSH_W-1-x];BUSH=[a,f]};im.src='bush.png'}
+// sand: rippled, speckled 256px tile
+const SAND=new Uint32Array(256*256);
+{const n2=(x,y,s)=>{const X=Math.floor(x/s),Y=Math.floor(y/s),fx=x/s-X,fy=y/s-Y,h=(i,j)=>hs(((i%(256/s))+(256/s))%(256/s)*57+((j%(256/s))+(256/s))%(256/s)*131+s),
+   a=h(X,Y),b=h(X+1,Y),c=h(X,Y+1),d=h(X+1,Y+1),ux=fx*fx*(3-2*fx),uy=fy*fy*(3-2*fy);return a+(b-a)*ux+(c-a)*uy+(a-b-c+d)*ux*uy};
+ for(let y=0;y<256;y++)for(let x=0;x<256;x++){const r=Math.sin((x*.9+y*.35+n2(x,y,32)*28)*.33)*.5+.5,k=.82+.1*n2(x,y,64)+.06*r+.05*(hs(x*7.3+y*13.1)-.5);
+   SAND[y*256+x]=pack(Math.min(255,214*k)|0,Math.min(255,176*k)|0,Math.min(255,124*k)|0)}}
+const HAZE=[226,206,176],SKYTOP=[62,104,170],BOXFLOOR=pack(44,45,50),BOXCEIL=pack(196,200,208);
+// the elevator box: gunmetal outside, brushed steel inside, sliding doors in one side
+const TB=128,DV0=.3;   // DV0: doors start 30% down from the top (the part above is solid)
+const boxEXT=new Uint32Array(TB*TB),boxINT=new Uint32Array(TB*TB),boxLEAF=new Uint32Array(TB*TB);
+for(let y=0;y<TB;y++)for(let x=0;x<TB;x++){const n=hs(x*3.1+y*17.7)-.5,nv=hs(x*.37+Math.floor(y/2)*.11)-.5;
+  let k=1+n*.08;if(y%32<2||x%64<2)k*=.62;if((y%32==5||y%32==27)&&(x%16==8))k*=1.45;
+  boxEXT[y*TB+x]=pack(62*k|0,66*k|0,74*k|0);
+  let j=1+nv*.1+n*.04;if(y>=74&&y<80)j*=1.25;if(y>=110)j*=.7;if(x%64<1)j*=.8;
+  boxINT[y*TB+x]=pack(Math.min(255,150*j)|0,Math.min(255,153*j)|0,Math.min(255,160*j)|0);
+  const l=1+(hs(x*.53)-.5)*.16+n*.05;boxLEAF[y*TB+x]=pack(Math.min(255,128*l)|0,Math.min(255,134*l)|0,Math.min(255,144*l)|0)}
+const TRIM=pack(96,102,114);
+// colour of a box face at (u,v) (v=0 top); null where the doors are open
+function boxFace(inner,door,u,v){
+  const base=inner?boxINT:boxEXT,ti=(Math.min(TB-1,v*TB|0))*TB+Math.min(TB-1,u*TB|0);
+  if(!door)return base[ti];
+  if(v<DV0){if(!inner&&v>.16&&v<.23&&u>.45&&u<.55)return box.open>.05?pack(70,255,120):pack(255,170,40);   // light above the doors
+    return v>DV0-.02&&u>.23&&u<.77?TRIM:base[ti]}
+  if(u<.25||u>.75)return(u>.23&&u<.77)?TRIM:base[ti];
+  const o=box.open*.25;
+  if(u<.5-o){const lu=(u-.25+o)/.25;return lu>.96?pack(30,32,36):boxLEAF[(Math.min(TB-1,v*TB|0))*TB+Math.min(TB-1,lu*TB|0)]}
+  if(u>.5+o){const lu=(u-.5-o)/.25;return lu<.04?pack(30,32,36):boxLEAF[(Math.min(TB-1,v*TB|0))*TB+Math.min(TB-1,lu*TB|0)]}
+  return null}
 const SPRE={lamp:new Uint16Array(T*T).fill(256)};
 {const im=new Image();im.onload=()=>{const n=im.width,c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d');g.drawImage(im,0,0);
   const a=new Uint32Array(g.getImageData(0,0,n,n).data.buffer).map(p=>(p>>>24)>127?(p|0xff000000)>>>0:0);
@@ -206,6 +240,9 @@ const BEZEL=pack(20,21,26);
 const vid=document.createElement('video');vid.loop=true;vid.playsInline=true;vid.setAttribute('playsinline','');vid.preload='auto';
 let wantPlay=false,ac=null,gL=null,gR=null,humG=null,hear={feet:Infinity,n:0,vol:0,L:50,R:50};
 fetch('screen.mp4').then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>{vid.src=URL.createObjectURL(b);if(wantPlay)vid.play().catch(()=>{})}).catch(()=>{vid.src='screen.mp4';if(wantPlay)vid.play().catch(()=>{})});
+// ---------- the desert song (played from the bush, then from the box) ----------
+const songEl=new Audio('intro.mp3');songEl.loop=true;songEl.preload='auto';songEl.setAttribute('playsinline','');
+let sgL=null,sgR=null,songFade=1;
 // ---------- opening music ----------
 const introMus=new Audio('intro.mp3');introMus.loop=true;introMus.preload='auto';introMus.setAttribute('playsinline','');
 let musAC=null,musG=null,musOn=false,musDirect=false;
@@ -223,9 +260,12 @@ function startAV(){wantPlay=true;
   try{if(!ac){const AC=window.AudioContext||window.webkitAudioContext;ac=new AC();
     const src=ac.createMediaElementSource(vid),mg=ac.createChannelMerger(2);
     gL=ac.createGain();gR=ac.createGain();gL.gain.value=gR.gain.value=0;
-    src.connect(gL);src.connect(gR);gL.connect(mg,0,0);gR.connect(mg,0,1);mg.connect(ac.destination);makeHum()}
+    src.connect(gL);src.connect(gR);gL.connect(mg,0,0);gR.connect(mg,0,1);mg.connect(ac.destination);makeHum();
+    try{const s2=ac.createMediaElementSource(songEl),m2=ac.createChannelMerger(2);sgL=ac.createGain();sgR=ac.createGain();sgL.gain.value=sgR.gain.value=0;
+      s2.connect(sgL);s2.connect(sgR);sgL.connect(m2,0,0);sgR.connect(m2,0,1);m2.connect(ac.destination)}catch(e){sgL=sgR=null}}
     if(ac.state=='suspended')ac.resume()}catch(e){gL=gR=null}
-  if(vid.src){const p=vid.play();if(p&&p.catch)p.catch(()=>{})}}
+  if(vid.src){const p=vid.play();if(p&&p.catch)p.catch(()=>{})}
+  if(inDesert&&!desertDone){songEl.currentTime=0;const q=songEl.play();if(q&&q.catch)q.catch(()=>{})}}
 // Server-room hum: soft fan noise (different in each ear) + low electrical tones, at one steady level everywhere.
 const HUM=1.44;   // background hum level (4.5x the original .32)
 function makeHum(){try{
@@ -260,7 +300,12 @@ function updateAudio(){
   Lt=Math.min(1,Lt);Rt=Math.min(1,Rt);
   if(gL){const t=ac.currentTime;gL.gain.setTargetAtTime(Lt,t,.05);gR.gain.setTargetAtTime(Rt,t,.05)}
   else vid.volume=Math.max(Lt,Rt);
-  if(humG)humG.gain.setTargetAtTime(state=='play'?HUM:0,ac.currentTime,.25);   // steady hum everywhere (no ducking near screens)
+  if(humG)humG.gain.setTargetAtTime(state=='play'&&!inDesert?HUM:0,ac.currentTime,.25);   // steady hum everywhere in the data hall (no ducking near screens); none in the desert
+  {let sl=0,sr=0;   // the song: one source, same loudness and left/right rules as a ceiling screen
+   if(inDesert&&songAt&&state=='play'){const ft=Math.hypot(songAt.x-px,songAt.y-py,.2)*FT;
+     if(ft<HEAR_FT){const vol=(ft<=MAIN_FT?1-ft/MAIN_FT*.92:.08*(1-(ft-MAIN_FT)/(HEAR_FT-MAIN_FT)))*songFade,p=ft<3?0:Math.sin(Math.atan2(songAt.y-py,songAt.x-px)-ang);
+       const R=.5+(panMax(ft)/100-.5)*p,L=1-R,m=Math.max(L,R);sl=vol*L/m;sr=vol*R/m}}
+   if(sgL){const t=ac.currentTime;sgL.gain.setTargetAtTime(sl,t,.05);sgR.gain.setTargetAtTime(sr,t,.05)}else songEl.volume=Math.max(sl,sr)}
   const sum=Lt+Rt||1;hear={feet:near,n,vol:Math.max(Lt,Rt),L:Math.round(Lt/sum*100),R:Math.round(Rt/sum*100)}}
 function grabVideo(){if(vid.readyState>=2){try{vctx.drawImage(vid,0,0,VW,VH);vtex=new Uint32Array(vctx.getImageData(0,0,VW,VH).data.buffer)}catch(e){}}}
 // each screen is two panels back to back (a V shape), both tilted forward to face down at you; draw the one facing you
@@ -299,7 +344,21 @@ function drawScreens(dX,dY,pX,pY){
     panel(0,ZB,KB,ZT,SWID/2,false)}}                          // the picture (bottom edges meet in the middle, tops lean toward you)
 // ---------- maze ----------
 let N,map,seen,goal,sprites,screens=[],px,py,ang,floor=1,score=0,got=0,total=0,t0=0,state='title',showMap=true,phoneK=0,walk=0,mapOX=0,mapOY=0,flash=0,toastMsg=null,darkOn=true,dk=1,toast=0;
-function build(){
+// ---------- the desert: open sand to the horizon, a few bushes, a song coming from one of them ----------
+function buildDesert(){
+  N=73;map=Array.from({length:N},(_,y)=>Uint8Array.from({length:N},(_,x)=>x==0||y==0||x==N-1||y==N-1?9:0));   // 9: invisible edge
+  const c=N/2|0;px=c+.5;py=c+.5;ang=Math.random()*Math.PI*2;
+  sprites=[];screens=[];goal=[-9,-9];exitWall=null;bag=[];total=0;got=0;
+  scan={on:false,i:0,t:0,res:null,blip:false,locked:false};door={open:false,denyT:0,openT:0};
+  // the singing bush: about 70 ft away (at the edge of hearing, like the ceiling screens)
+  const a=Math.random()*Math.PI*2,dd=(64+Math.random()*12)/FT;
+  const sb={x:Math.floor(px+Math.cos(a)*dd)+.5,y:Math.floor(py+Math.sin(a)*dd)+.5,t:'bush',fl:0,wq:.42,hq:.24,song:true};
+  sprites.push(sb);songAt={x:sb.x,y:sb.y};
+  for(let i=0;i<46;i++){const x=2+Math.random()*(N-4),y=2+Math.random()*(N-4);
+    if(Math.hypot(x-px,y-py)<2.2||Math.hypot(x-sb.x,y-sb.y)<2.5)continue;
+    const k=.6+Math.random()*.7;sprites.push({x,y,t:'bush',fl:Math.random()<.5?1:0,wq:.42*k,hq:.24*k})}
+  seen=new Uint8Array(N*N);mapOX=mapOY=0;badgeT=-1;box=null;inDesert=true;t0=performance.now()}
+function build(){box=null;inDesert=false;
   {const plan=floorPlan(floor);if(plan&&loadFloor(plan))return}   // a floor you designed
   N=Math.min(19+floor*4,43)|1;
   map=Array.from({length:N},()=>new Uint8Array(N).fill(1));
@@ -547,7 +606,7 @@ let needLayout=false;addEventListener('resize',()=>{needLayout=true});addEventLi
 cv.addEventListener('contextlost',()=>dstat.lost++);
 function start(){if(!ready||state=='cal')return;introMusicFade();const phone=matchMedia('(pointer:coarse)').matches;
   if(state!='play'&&!tiltOn&&!tiltSeen&&phone)enableTilt();if(state=='done')floor++;
-  if(state!='play'){build();ov.hidden=true;pitch0=calDone?pitch0:null;pitch=0;mapFit={ok:false};   // after the scan, 'level' stays as upright
+  if(state!='play'){if(floor==1&&!desertDone)buildDesert();else build();ov.hidden=true;pitch0=calDone?pitch0:null;pitch=0;mapFit={ok:false};   // after the scan, 'level' stays as upright
     if(phone&&!calDone){state='cal';cal={t:0,win:[],hold:0,doneT:-1}}else{state='play';t0=performance.now()}}
   startAV()}
 // ---------- the scan screen: hold the phone upright and still so its sensor offset can be measured ----------
@@ -610,25 +669,56 @@ function drawCal(now){const G='#4dff8a',S=Math.min(W*.55,H*.42),cx=W/2,cy=H*.36,
   const vg=ctx.createRadialGradient(cx,H/2,Math.min(W,H)*.35,cx,H/2,Math.max(W,H)*.75);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(0,0,0,.75)');ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);ctx.restore()}
 
 // ---------- update ----------
-const solid=(x,y)=>map[y|0][x|0]>0;
+const solid=(x,y)=>map[y|0][x|0]>0||boxSolid(x,y);
+function boxSolid(x,y){if(!box)return false;const lx=x-box.x,ly=y-box.y;if(lx<0||ly<0||lx>=1||ly>=1)return false;
+  if(box.h<1)return true;const T=.1;if(lx>T&&lx<1-T&&ly>T&&ly<1-T)return false;
+  const onDoor=box.dx==1?lx>=1-T:box.dx==-1?lx<=T:box.dy==1?ly>=1-T:ly<=T,lat=box.dx?ly:lx;
+  return!(onDoor&&box.open>.9&&lat>.27&&lat<.73)}
 // move with collision; if a step would go into a wall, slide right up to it instead of stopping a step short
 // (so how close you get doesn't depend on the frame rate)
 function tryMove(dx,dy){const r=.22,e=.001;
   if(dx){const fx=px+dx+Math.sign(dx)*r;
     if(!solid(fx,py-r*.7)&&!solid(fx,py+r*.7))px+=dx;
-    else{const c=Math.floor(fx);px=dx>0?Math.max(px,c-r-e):Math.min(px,c+1+r+e)}}
+    else if(!boxSolid(fx,py-r*.7)&&!boxSolid(fx,py+r*.7)){const c=Math.floor(fx);px=dx>0?Math.max(px,c-r-e):Math.min(px,c+1+r+e)}}   // (a box wall just stops you)
   if(dy){const fy=py+dy+Math.sign(dy)*r;
     if(!solid(px-r*.7,fy)&&!solid(px+r*.7,fy))py+=dy;
-    else{const c=Math.floor(fy);py=dy>0?Math.max(py,c-r-e):Math.min(py,c+1+r+e)}}}
+    else if(!boxSolid(px-r*.7,fy)&&!boxSolid(px+r*.7,fy)){const c=Math.floor(fy);py=dy>0?Math.max(py,c-r-e):Math.min(py,c+1+r+e)}}}
 // button/key walking builds up to full speed over ACCEL_T s; letting go (or reversing) stops within STOP_T s
 const ACCEL_T=1,STOP_T=.15;let velF=0,velS=0;
 const ramp=(v,t,dt)=>{const speeding=t!=0&&Math.sign(t)==Math.sign(v||t)&&Math.abs(t)>Math.abs(v),step=dt/(speeding?ACCEL_T:STOP_T);return v<t?Math.min(t,v+step):Math.max(t,v-step)};
+// The box: rises out of the sand by the singing bush, opens, takes you down; in the data hall you start inside it as it opens.
+const BOX_RISE=3.2,BOX_OPEN=1.3,BOX_RIDE=5;
+function boxStep(dt){
+  if(inDesert&&!box&&songAt){const sb=sprites.find(q=>q.song);
+    if(sb&&Math.hypot(sb.x-px,sb.y-py)<1.6){   // you've found it
+      const cx=Math.floor(sb.x),cy=Math.floor(sb.y),vx=px-(cx+.5),vy=py-(cy+.5);
+      const dx=Math.abs(vx)>=Math.abs(vy)?Math.sign(vx)||1:0,dy=dx?0:Math.sign(vy)||1;
+      sprites.splice(sprites.indexOf(sb),1);box={x:cx,y:cy,dx,dy,h:0,open:0,ph:'rise',t:0};songAt={x:cx+.5,y:cy+.5};
+      const l=Math.max(Math.abs(vx),Math.abs(vy));if(l<.8){const k=.8/(l||1);px=cx+.5+vx*k;py=cy+.5+vy*k}   // step back out of its way
+      sfxRumble(BOX_RISE+.3,.8)}}
+  if(!box)return;box.t+=dt;
+  const ease=k=>k*k*(3-2*k);
+  if(box.ph=='rise'){box.h=Math.min(1,ease(Math.min(1,box.t/BOX_RISE)));shakeK=1;if(box.t>=BOX_RISE){box.h=1;box.ph='opening';box.t=0;shakeK=0;sfxDing();setTimeout(sfxDoors,350)}}
+  else if(box.ph=='opening'){box.open=Math.min(1,Math.max(0,(box.t-.35)/BOX_OPEN));if(box.open>=1)box.ph=inDesert?'waiting':'idle'}
+  else if(box.ph=='waiting'){const lx=px-box.x,ly=py-box.y;if(lx>.3&&lx<.7&&ly>.3&&ly<.7){box.ph='closing';box.t=0;sfxDoors()}}   // you're inside
+  else if(box.ph=='closing'){box.open=Math.max(0,1-box.t/BOX_OPEN);if(box.t>=BOX_OPEN+.3){box.ph='ride';box.t=0;sfxRumble(BOX_RIDE,1)}}
+  else if(box.ph=='ride'){shakeK=box.t<.6?box.t/.6:box.t>BOX_RIDE-.5?Math.max(0,(BOX_RIDE-box.t)/.5):1;songFade=Math.max(0,1-box.t/(BOX_RIDE*.8));
+    if(box.t>=BOX_RIDE){box.ph='still';box.t=0;shakeK=0}}
+  else if(box.ph=='still'){fadeK=Math.min(1,box.t/.6);if(box.t>=.7){arriveHall()}}   // rumbling stops... then you're somewhere else
+  else if(box.ph=='arrive'){fadeK=Math.max(0,1-box.t/.6);if(box.t>=1.4){box.ph='opening';box.t=0;sfxDing();setTimeout(sfxDoors,350)}}}
+function arriveHall(){desertDone=true;songEl.pause();songFade=1;songAt=null;
+  build();   // floor 1 of the data hall
+  // you're standing in the same kind of box on the start square, doors toward the way you're facing
+  const dx=Math.round(Math.cos(ang)),dy=Math.round(Math.sin(ang));
+  box={x:px|0,y:py|0,dx,dy,h:1,open:0,ph:'arrive',t:0};px=box.x+.5;py=box.y+.5;fadeK=1;t0=performance.now();mapFit={ok:false}}
+const boxBusy=()=>box&&(box.ph=='closing'||box.ph=='ride'||box.ph=='still'||box.ph=='arrive'||(box.ph=='opening'&&!inDesert));
 function update(dt){
-  const busy=scan.on||door.open,run=keys.Shift?1.8:1,mv=busy?0:3*dt*run,tr=busy?0:2.6*dt*(keys.Shift?1.4:1);
+  boxStep(dt);
+  const busy=scan.on||door.open||boxBusy(),run=keys.Shift?1.8:1,mv=busy?0:3*dt*run,tr=busy?0:2.6*dt*(keys.Shift?1.4:1);
   if(keys.ArrowLeft)ang-=tr;if(keys.ArrowRight)ang+=tr;
   if(headDelta){if(state=='play'&&!busy)ang+=headDelta;headDelta=0}
   if(dragDX){if(!busy)ang+=dragDX*.007;dragDX=0}
-  if(busy&&exitWall){                     // stay put at the wall and turn to face the scanner beside the doors
+  if((scan.on||door.open)&&exitWall){                     // stay put at the wall and turn to face the scanner beside the doors
     const sc=wallPoint(SCAN_U),kk=Math.min(1,dt*5);
     const ta=Math.atan2(sc[1]-py,sc[0]-px),d=Math.atan2(Math.sin(ta-ang),Math.cos(ta-ang));ang+=d*kk}
   const dx=Math.cos(ang),dy=Math.sin(ang);
@@ -666,6 +756,8 @@ function wallPoint(u){const e=exitWall;return e.dx==1?[e.x,e.y+u]:e.dx==-1?[e.x+
 function scanStand(){const g=[goal[0]+.5-exitWall.dx*.27,goal[1]+.5-exitWall.dy*.27],m=wallPoint(.6);
   return exitWall.dx?[g[0],m[1]]:[m[0],g[1]]}
 let bag=[],scan={on:false,i:0,t:0,res:null,blip:false,locked:false},door={open:false,denyT:0,openT:0},exitWall=null;
+// box: {x,y (its square), dx,dy (which side the doors are on), h (how far risen, 0-1), open (0-1), ph (what it's doing), t}
+let box=null,inDesert=false,desertDone=false,songAt=null,fadeK=0,shakeK=0,rumble=null;
 function runScan(dt){
   scan.t+=dt;const bi=bag[scan.i];
   if(!scan.blip&&scan.t>=S_RES-.25){scan.blip=true;sfxBlip()}
@@ -675,6 +767,20 @@ function runScan(dt){
   if(scan.res=='ok'&&scan.t>=S_RES+.9)scan.on=false;
   if(scan.res=='no'&&scan.t>=S_RES+1.5){scan.i++;scan.t=0;scan.res=null;scan.blip=false;
     if(scan.i>=bag.length){scan.on=false;scan.locked=true;toast=2;toastMsg='NO VALID BADGE'}}}
+function sfxRumble(dur,v=.9){if(!ac)return;const t=ac.currentTime,out=sfxOut(0);
+  out.gain.setValueAtTime(0,t);out.gain.linearRampToValueAtTime(v,t+.5);out.gain.setValueAtTime(v,t+dur-.6);out.gain.linearRampToValueAtTime(0,t+dur);
+  const len=ac.sampleRate*2|0,nb=ac.createBuffer(1,len,ac.sampleRate),d=nb.getChannelData(0);let b=0;
+  for(let i=0;i<len;i++){b=(b+.02*(Math.random()*2-1))/1.02;d[i]=b*4}
+  const n=ac.createBufferSource(),lp=ac.createBiquadFilter(),g=ac.createGain(),lf=ac.createOscillator(),lg=ac.createGain();n.buffer=nb;n.loop=true;
+  lp.type='lowpass';lp.frequency.value=150;g.gain.value=1;lf.frequency.value=7;lg.gain.value=.35;lf.connect(lg);lg.connect(g.gain);
+  n.connect(lp);lp.connect(g);g.connect(out);n.start(t);n.stop(t+dur+.1);lf.start(t);lf.stop(t+dur+.1);
+  const o=ac.createOscillator(),og=ac.createGain();o.type='sawtooth';o.frequency.value=38;og.gain.value=.12;const olp=ac.createBiquadFilter();olp.type='lowpass';olp.frequency.value=90;
+  o.connect(olp);olp.connect(og);og.connect(out);o.start(t);o.stop(t+dur+.1)}
+function sfxDing(){if(!ac)return;const t=ac.currentTime,out=sfxOut(.35);
+  for(const[f,s0]of[[1175,0],[880,.32]]){const o=ac.createOscillator(),o2=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;o2.type='triangle';o2.frequency.value=f*2.76;
+    g.gain.setValueAtTime(0,t+s0);g.gain.linearRampToValueAtTime(.3,t+s0+.01);g.gain.exponentialRampToValueAtTime(.001,t+s0+1.4);o.connect(g);o2.connect(g);g.connect(out);o.start(t+s0);o2.start(t+s0);o.stop(t+s0+1.5);o2.stop(t+s0+1.5)}}
+function sfxDoors(){if(!ac)return;const t=ac.currentTime,out=sfxOut(.3),len=ac.sampleRate*1.2|0,nb=ac.createBuffer(1,len,ac.sampleRate),d=nb.getChannelData(0);
+  for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.sin(Math.PI*i/len)*.5;const n=ac.createBufferSource(),bp=ac.createBiquadFilter();n.buffer=nb;bp.type='bandpass';bp.frequency.value=420;bp.Q.value=1.2;n.connect(bp);bp.connect(out);n.start(t)}
 function sfxOut(v){const g=ac.createGain();g.gain.value=v;g.connect(ac.destination);return g}
 function sfxBlip(){if(!ac)return;const t=ac.currentTime,o=ac.createOscillator(),g=sfxOut(0);o.frequency.value=2300;
   g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.06);o.connect(g);o.start(t);o.stop(t+.07)}
@@ -709,6 +815,41 @@ function sfxAccept(){if(!ac)return;const t=ac.currentTime,out=sfxOut(.5);
 const fmt=s=>`${s/60|0}:${String(s%60|0).padStart(2,'0')}`;
 
 // ---------- render ----------
+// one wall column (textured, lit like the maze)
+// the sun, low in the sky in one fixed direction (helps you keep your bearings on open sand)
+const SUN_A=-.9,SUN_E=.32;
+function drawSun(){const d=Math.atan2(Math.sin(SUN_A-ang),Math.cos(SUN_A-ang));if(Math.abs(d)>1.2)return;
+  const x=W/2*(1+Math.tan(d)/.66),y=HZ-F*Math.tan(SUN_E)/Math.cos(d),r=F*.035;
+  if(zb[Math.max(0,Math.min(W-1,x|0))]<50)return;
+  const g=ctx.createRadialGradient(x,y,r*.6,x,y,r*5);g.addColorStop(0,'rgba(255,250,225,.55)');g.addColorStop(1,'rgba(255,240,200,0)');
+  ctx.fillStyle=g;ctx.fillRect(x-r*5,y-r*5,r*10,r*10);ctx.fillStyle='#fffbe8';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill()}
+function wallColumn(x,perp,mx,my,side,rx,ry,exitTex,fr){
+  const mv=map[my][mx],TT=TEX[mv==6?exitTex:mv][fr],lh=F/perp,top=HZ-lh/2,tex=TT[side],em=TT[2];
+  let wx=side==0?py+perp*ry:px+perp*rx;wx-=Math.floor(wx);let tx=wx*TW|0;if((side==0&&rx<0)||(side==1&&ry>0))tx=TW-1-tx;
+  const y0=Math.max(0,Math.ceil(top)),y1=Math.min(H,top+lh),L=dk>0?lightAt(perp):1,kr=L*(1-dk*.18)*256|0,kg=L*(1-dk*.08)*256|0,kb=L*256|0;
+  for(let y=y0;y<y1;y++){const i=(((y-top)*TW/lh)&(TW-1))*TW+tx,c=tex[i],e=dk>0?em[i]:256;
+    buf[y*W+x]=(0xff000000|((((c>>16)&255)*(e>kb?e:kb)>>8)<<16)|((((c>>8)&255)*(e>kg?e:kg)>>8)<<8)|((c&255)*(e>kr?e:kr)>>8))>>>0}}
+// one column of a box face, heights z0..z1 (0 = ground, 1 = top); top: the texture's top edge sits at this height
+function faceColumn(x,perp,u,inner,door,z0,z1,top){
+  const yT=HZ-(z1-EYE)*F/perp,yB=HZ-(z0-EYE)*F/perp,y0=Math.max(0,Math.ceil(yT)),y1=Math.min(H,yB);
+  const L=inner?Math.max(.62,dk>0?lightAt(perp):1):dk>0?lightAt(perp):1;
+  for(let y=y0;y<y1;y++){const z=EYE+(HZ-y)*perp/F,c=boxFace(inner,door,u,Math.max(0,Math.min(.999,top-z)));if(c==null)continue;
+    buf[y*W+x]=L<.999?tint(c,L):c}}
+// background of one column: sky and sand in the desert (with the box's floor and ceiling where you're inside it)
+let skyRow=new Uint32Array(H),fogRow=new Uint16Array(H);
+function skyRows(){if(skyRow.length!=H){skyRow=new Uint32Array(H);fogRow=new Uint16Array(H)}
+  for(let y=0;y<H;y++){if(y<HZ){const t=Math.min(1,Math.pow((HZ-y)/(F*1.1),.7));skyRow[y]=pack(HAZE[0]+(SKYTOP[0]-HAZE[0])*t|0,HAZE[1]+(SKYTOP[1]-HAZE[1])*t|0,HAZE[2]+(SKYTOP[2]-HAZE[2])*t|0)}
+    else{const d=EYE*F/(y-HZ+.5);fogRow[y]=Math.min(256,(1-Math.exp(-d/16))*256)|0}}}
+function bgColumn(x,rx,ry){
+  if(!inDesert){for(let y=0;y<H;y++)buf[y*W+x]=dk>0?(y<HZ?ceilRow[y]:floorRow[y]):(y<HZ?CEIL:FLOOR);return}
+  const bIn=box&&box.h>=1,bx=bIn?box.x:-9,by=bIn?box.y:-9;
+  for(let y=0;y<H;y++){
+    if(y<HZ){if(bIn){const d=(1-EYE)*F/(HZ-y),wx=px+d*rx,wy=py+d*ry;if(wx>=bx&&wx<bx+1&&wy>=by&&wy<by+1){buf[y*W+x]=BOXCEIL;continue}}
+      buf[y*W+x]=skyRow[y];continue}
+    const d=EYE*F/(y-HZ+.5),wx=px+d*rx,wy=py+d*ry;
+    if(bIn&&wx>=bx&&wx<bx+1&&wy>=by&&wy<by+1){buf[y*W+x]=BOXFLOOR;continue}
+    const c=SAND[((wy*96)&255)*256+((wx*96)&255)],f=fogRow[y],g=256-f;
+    buf[y*W+x]=(0xff000000|((((c>>16)&255)*g+HAZE[2]*f)>>8<<16)|((((c>>8)&255)*g+HAZE[1]*f)>>8<<8)|(((c&255)*g+HAZE[0]*f)>>8))>>>0}}
 let zb=new Float32Array(W),ceilRow=new Uint32Array(H),floorRow=new Uint32Array(H);
 // light level at distance d: 1 with lights on, falls off with distance when dark
 const lightAt=d=>1-dk*(1-(.08+.62/(1+d*d*.16)));
@@ -716,45 +857,77 @@ const tint=(c,L)=>{const r=(c&255)*L*(1-dk*.18),g=((c>>8)&255)*L*(1-dk*.08),b=((
 function rows(){for(let y=0;y<H;y++){const d=F/(Math.abs(2*(y-HZ))+1);ceilRow[y]=tint(CEIL,lightAt(d)*(1-dk*.25));floorRow[y]=tint(FLOOR,lightAt(d))}}
 function render(now){
   HZ=H/2+(tiltOn&&state=='play'?Math.max(-H*.75,Math.min(H*.75,F*Math.tan(pitch))):0);   // looking up moves the horizon down the screen
+  if(shakeK>0)HZ+=Math.sin(now*.083)*Math.sin(now*.031)*shakeK*H*.012;
   drop=Math.max(0,HZ-H/2-F*Math.tan(8*Math.PI/180));   // the hands stay put for small tilts, and sink once you really look up
   if(dk>0)rows();
   const exitTex=door.open?8:door.denyT>0&&(door.denyT*7|0)%2==0?7:6;
   const fr=(now/380|0)%2,dX=Math.cos(ang),dY=Math.sin(ang),pX=-dY*.66,pY=dX*.66;
+  if(inDesert)skyRows();
+  const bx=box?box.x:-9,by=box?box.y:-9,bFull=box&&box.h>=1;
   for(let x=0;x<W;x++){
     const cam=2*x/W-1,rx=dX+pX*cam,ry=dY+pY*cam;
     let mx=px|0,my=py|0;const ddx=Math.abs(1/rx),ddy=Math.abs(1/ry);
     let sx,sy,sdx,sdy,side=0;
     if(rx<0){sx=-1;sdx=(px-mx)*ddx}else{sx=1;sdx=(mx+1-px)*ddx}
     if(ry<0){sy=-1;sdy=(py-my)*ddy}else{sy=1;sdy=(my+1-py)*ddy}
-    for(let k=0;k<200;k++){if(sdx<sdy){sdx+=ddx;mx+=sx;side=0}else{sdy+=ddy;my+=sy;side=1}if(map[my][mx])break}
-    seen[my*N+mx]=1;   // the map only shows walls that have actually been on screen
-    const perp=side==0?sdx-ddx:sdy-ddy;zb[x]=perp;
-    const mv=map[my][mx],TT=TEX[mv==6?exitTex:mv][fr],lh=F/perp,top=HZ-lh/2,tex=TT[side];
-    let wx=side==0?py+perp*ry:px+perp*rx;wx-=Math.floor(wx);
-    let tx=wx*TW|0;if((side==0&&rx<0)||(side==1&&ry>0))tx=TW-1-tx;
-    const y0=Math.max(0,Math.ceil(top)),y1=Math.min(H,top+lh);
-    if(dk<=0){
-      for(let y=0;y<y0;y++)buf[y*W+x]=CEIL;
-      for(let y=y0;y<y1;y++)buf[y*W+x]=tex[(((y-top)*TW/lh)&(TW-1))*TW+tx];
-      for(let y=Math.max(y0,Math.ceil(y1));y<H;y++)buf[y*W+x]=FLOOR}
-    else{
-      const em=TT[2],L=lightAt(perp),kr=L*(1-dk*.18)*256|0,kg=L*(1-dk*.08)*256|0,kb=L*256|0;
-      for(let y=0;y<y0;y++)buf[y*W+x]=ceilRow[y];
-      for(let y=y0;y<y1;y++){const i=(((y-top)*TW/lh)&(TW-1))*TW+tx,c=tex[i],e=em[i];
-        buf[y*W+x]=(0xff000000|((((c>>16)&255)*(e>kb?e:kb)>>8)<<16)|((((c>>8)&255)*(e>kg?e:kg)>>8)<<8)|((c&255)*(e>kr?e:kr)>>8))>>>0}
-      for(let y=Math.max(y0,Math.ceil(y1));y<H;y++)buf[y*W+x]=floorRow[y]}}
+    // walk the ray; the box (a hollow square with doors) can be passed into / out of through its open doorway
+    let inside=mx==bx&&my==by,hit=0,hperp=0,hu=0,hIn=false,hDoor=false,over=null,part=null;
+    for(let k=0;k<200;k++){if(sdx<sdy){sdx+=ddx;mx+=sx;side=0}else{sdy+=ddy;my+=sy;side=1}
+      const perp=side==0?sdx-ddx:sdy-ddy;
+      if(inside){inside=false;   // leaving the box: we cross one of its walls from the inside
+        let u=side==0?py+perp*ry:px+perp*rx;u-=Math.floor(u);const fdx=side==0?sx:0,fdy=side==1?sy:0,isD=fdx==box.dx&&fdy==box.dy;
+        if(isD&&bFull&&boxFace(true,true,u,.9)==null){over={perp,u,inner:true};continue}
+        hit=2;hperp=perp;hu=u;hIn=true;hDoor=isD;break}
+      if(mx==bx&&my==by){       // reaching the box from outside
+        let u=side==0?py+perp*ry:px+perp*rx;u-=Math.floor(u);const fdx=side==0?-sx:0,fdy=side==1?-sy:0,isD=fdx==box.dx&&fdy==box.dy;
+        if(!bFull){if(!part)part={perp,u,door:isD};continue}
+        if(isD&&boxFace(false,true,u,.9)==null){over={perp,u,inner:false};inside=true;continue}
+        hit=2;hperp=perp;hu=u;hIn=false;hDoor=isD;break}
+      if(map[my][mx]){hit=map[my][mx]==9?3:1;hperp=perp;break}}
+    if(hit==1&&!over&&!part&&!inDesert){
+      const perp=hperp;seen[my*N+mx]=1;   // the map only shows walls that have actually been on screen
+      zb[x]=perp;
+      const mv=map[my][mx],TT=TEX[mv==6?exitTex:mv][fr],lh=F/perp,top=HZ-lh/2,tex=TT[side];
+      let wx=side==0?py+perp*ry:px+perp*rx;wx-=Math.floor(wx);
+      let tx=wx*TW|0;if((side==0&&rx<0)||(side==1&&ry>0))tx=TW-1-tx;
+      const y0=Math.max(0,Math.ceil(top)),y1=Math.min(H,top+lh);
+      if(dk<=0){
+        for(let y=0;y<y0;y++)buf[y*W+x]=CEIL;
+        for(let y=y0;y<y1;y++)buf[y*W+x]=tex[(((y-top)*TW/lh)&(TW-1))*TW+tx];
+        for(let y=Math.max(y0,Math.ceil(y1));y<H;y++)buf[y*W+x]=FLOOR}
+      else{
+        const em=TT[2],L=lightAt(perp),kr=L*(1-dk*.18)*256|0,kg=L*(1-dk*.08)*256|0,kb=L*256|0;
+        for(let y=0;y<y0;y++)buf[y*W+x]=ceilRow[y];
+        for(let y=y0;y<y1;y++){const i=(((y-top)*TW/lh)&(TW-1))*TW+tx,c=tex[i],e=em[i];
+          buf[y*W+x]=(0xff000000|((((c>>16)&255)*(e>kb?e:kb)>>8)<<16)|((((c>>8)&255)*(e>kg?e:kg)>>8)<<8)|((c&255)*(e>kr?e:kr)>>8))>>>0}
+        for(let y=Math.max(y0,Math.ceil(y1));y<H;y++)buf[y*W+x]=floorRow[y]}
+      continue}
+    // general case: background (sky and sand, or ceiling and floor), then whatever was hit, then the bits in front
+    bgColumn(x,rx,ry);
+    if(hit==1){const perp=hperp;seen[my*N+mx]=1;zb[x]=perp;wallColumn(x,perp,mx,my,side,rx,ry,exitTex,fr)}
+    else if(hit==2){zb[x]=hperp;faceColumn(x,hperp,hu,hIn,hDoor,0,1,1)}
+    else zb[x]=1e9;
+    if(over)faceColumn(x,over.perp,over.u,over.inner,true,1-DV0,1,1);              // the wall above the doorway
+    if(part){zb[x]=Math.min(zb[x],part.perp);faceColumn(x,part.perp,part.u,false,part.door,0,box.h,box.h)}}   // the box rising out of the sand
   // sprites
   const inv=1/(pX*dY-dX*pY);
   const list=sprites.map(s=>{const sx=s.x-px,sy=s.y-py;return{s,tx:inv*(dY*sx-dX*sy),ty:inv*(-pY*sx+pX*sy)}}).filter(o=>o.ty>.1).sort((a,b)=>b.ty-a.ty);
   for(const o of list){
+    if(o.s.t=='bush'){if(!BUSH)continue;const tex=BUSH[o.s.fl],sw=o.s.wq*F/o.ty,sh=o.s.hq*F/o.ty,scx=W/2*(1+o.tx/o.ty),bot=HZ+EYE*F/o.ty,top=bot-sh;
+      const x0=Math.max(0,Math.ceil(scx-sw/2)),x1=Math.min(W,scx+sw/2),y0=Math.max(0,Math.ceil(top)),y1=Math.min(H,bot);
+      for(let x=x0;x<x1;x++){if(o.ty>=zb[x])continue;const tx=Math.min(BUSH_W-1,((x-(scx-sw/2))*BUSH_W/sw)|0);
+        for(let y=y0;y<y1;y++){const c=tex[Math.min(BUSH_H-1,((y-top)*BUSH_H/sh)|0)*BUSH_W+tx];if(c)buf[y*W+x]=c}}
+      continue}
     const tex=SPR[o.s.t];if(!tex)continue;const ts=SPRS[o.s.t],tm1=ts-1,scx=W/2*(1+o.tx/o.ty),sz=F/o.ty,em=SPRE[o.s.t],top=HZ-sz/2,k=lightAt(o.ty)*256|0;
     const x0=Math.max(0,Math.ceil(scx-sz/2)),x1=Math.min(W,scx+sz/2);
     for(let x=x0;x<x1;x++){if(o.ty>=zb[x])continue;const tx=Math.min(tm1,((x-(scx-sz/2))*ts/sz)|0);
       for(let y=Math.max(0,Math.ceil(top)),ye=Math.min(H,top+sz);y<ye;y++){const i=(((y-top)*ts/sz)&tm1)*ts+tx,c=tex[i];if(c){if(dk>0){const m=Math.max(em[i],k);buf[y*W+x]=(0xff000000|((((c>>16)&255)*m>>8)<<16)|((((c>>8)&255)*m>>8)<<8)|((c&255)*m>>8))>>>0}else buf[y*W+x]=c}}}}
   drawScreens(dX,dY,pX,pY);
   ctx.putImageData(img,0,0);
+  if(inDesert)drawSun();
   if(flash>0){ctx.fillStyle=`rgba(255,230,60,${flash*.35})`;ctx.fillRect(0,0,W,H)}
   drawBadge();drawPhone();
+  if(fadeK>0){ctx.fillStyle=`rgba(0,0,0,${Math.min(1,fadeK)})`;ctx.fillRect(0,0,W,H)}
   if(toast>0){ctx.globalAlpha=Math.min(1,toast*2);ctx.font='bold 18px monospace';ctx.textAlign='center';const tm=toastMsg||(darkOn?'LIGHTS LOW':'LIGHTS ON');ctx.fillStyle='#000';ctx.fillText(tm,W/2+2,30);ctx.fillStyle=toastMsg?'#ebd72d':darkOn?'#9fb3ff':'#ebd72d';ctx.fillText(tm,W/2,28);ctx.globalAlpha=1;ctx.textAlign='start'}}
 // ---------- forearm + hand holding a phone; the phone screen shows a heading-up map ----------
 function col(r,g,b,L){return`rgb(${r*L|0},${g*L|0},${b*L|0})`}
@@ -889,9 +1062,9 @@ function loop(now){
   grabVideo();updateAudio();
   mapDT=dt;bigK=Math.max(0,Math.min(1,bigK+(bigOn?1:-1)*dt*3.5));
   phoneK=Math.max(0,Math.min(1,phoneK+(showMap&&state=='play'&&!scan.on&&!door.open?1:-1)*dt*4));
-  dk=darkOn?Math.min(1,dk+dt*1.6):Math.max(0,dk-dt*1.6);toast=Math.max(0,toast-dt);
+  dk=inDesert?0:darkOn?Math.min(1,dk+dt*1.6):Math.max(0,dk-dt*1.6);toast=Math.max(0,toast-dt);
   if(ready&&!edOpen){if(state=='cal')drawCal(now);else render(now)}
-  set(hud.f,String(floor));set(hud.s,String(score));set(hud.d,`${got}/${total}`);
+  set(hud.f,inDesert?'—':String(floor));set(hud.s,String(score));set(hud.d,`${got}/${total}`);
   if(state=='play')set(hud.t,fmt((now-t0)/1000));
   const a=((ang%(2*Math.PI))+2*Math.PI)%(2*Math.PI);set(hud.h,DIRS[Math.round(a/(Math.PI/4))%8]);
   requestAnimationFrame(loop)}
@@ -1095,7 +1268,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v73</div>
+<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v74</div>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
 </html>
