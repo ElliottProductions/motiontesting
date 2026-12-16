@@ -455,14 +455,17 @@ async function enableTilt(){
 tiltBtn.addEventListener('click',()=>{if(tiltOn)setTilt(false,'Phone look is off. Drag across the view to turn.');else enableTilt()});
 const view=cv.parentElement;view.style.touchAction='none';
 // phone-screen hit test: canvas point -> phone-local point (uses the transform the phone was last drawn with)
-let phoneM=null,phoneScr=null,mapDrag=null,lastTap=0;
+let phoneM=null,phoneScr=null,mapDrag=null,lastTap=0,devAt=null,mapFit={ok:false},mapDT=.016,bigOn=false,bigK=0;
 function phoneLocal(e){if(!phoneM||phoneK<.9)return null;const r=cv.getBoundingClientRect();
   const p=phoneM.inverse().transformPoint(new DOMPoint((e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height));
   const q=phoneScr;return p.x>=q.x&&p.x<=q.x+q.w&&p.y>=q.y&&p.y<=q.y+q.h?p:null}
 function panMap(dx,dy){const t=ang+Math.PI/2,c=Math.cos(t),s=Math.sin(t);
-  mapOX-= (c*dx-s*dy)/MAPCS;mapOY-=(s*dx+c*dy)/MAPCS;
+  const cs=mapFit.ok?mapFit.cs:MAPCS;mapOX-= (c*dx-s*dy)/cs;mapOY-=(s*dx+c*dy)/cs;
   mapOX=Math.max(-px,Math.min(N-px,mapOX));mapOY=Math.max(-py,Math.min(N-py,mapOY))}
 view.addEventListener('pointerdown',e=>{if(state!='play')return;
+  if(devAt&&phoneK>.9){const r=cv.getBoundingClientRect(),cx=(e.clientX-r.left)*W/r.width,cy=(e.clientY-r.top)*H/r.height,
+      lx=(cx-devAt.X)/devAt.k,ly=(cy-devAt.Y)/devAt.k;
+    if(lx>=28&&lx<=198&&ly>=175&&ly<=292){e.preventDefault();bigOn=!bigOn;return}}   // the button panel below the screen
   const p=phoneLocal(e);
   if(p){e.preventDefault();const now=performance.now();if(now-lastTap<320){mapOX=mapOY=0}lastTap=now;
     mapDrag={x:p.x,y:p.y};try{view.setPointerCapture(e.pointerId)}catch(_){}return}
@@ -496,7 +499,7 @@ function layout(){
   setRes(w,h,Math.round(w*.76))}
 let needLayout=false;addEventListener('resize',()=>{needLayout=true});addEventListener('orientationchange',()=>setTimeout(()=>{needLayout=true},250));
 cv.addEventListener('contextlost',()=>dstat.lost++);
-function start(){if(!ready)return;if(state!='play'&&!tiltOn&&!tiltSeen&&matchMedia('(pointer:coarse)').matches)enableTilt();if(state=='done')floor++;if(state!='play'){build();state='play';ov.hidden=true;pitch0=null;pitch=0}startAV()}
+function start(){if(!ready)return;if(state!='play'&&!tiltOn&&!tiltSeen&&matchMedia('(pointer:coarse)').matches)enableTilt();if(state=='done')floor++;if(state!='play'){build();state='play';ov.hidden=true;pitch0=null;pitch=0;mapFit={ok:false}}startAV()}
 
 // ---------- update ----------
 const solid=(x,y)=>map[y|0][x|0]>0;
@@ -701,24 +704,37 @@ function drawBadge(){
   ctx.drawImage(badgeArt(),X0,Y,dw,dh)}
 function drawPhone(){
   if(phoneK<=.01||!devImg.complete||!devImg.naturalWidth)return;
-  const e=1-(1-phoneK)**3,k=Math.min(.74*H/DEV.h,.52*W/DEV.w),dw=DEV.w*k,dh=DEV.h*k;
-  const bob=Math.abs(Math.sin(walk))*-5,sway=Math.sin(walk*.5)*4;
-  const X=W-dw-W*.02+sway,up=H-dh*.95,down=H+8,Y=down+(up-down)*e+bob+drop;   // looking up leaves the device below
-  const sx=X+DEV.sx*k,sy=Y+DEV.sy*k,sw=DEV.sw*k,sh=DEV.sh*k;dstat.phone++;
+  const e=1-(1-phoneK)**3,k0=Math.min(.74*H/DEV.h,.52*W/DEV.w),kB=Math.min(.98*W/DEV.w,.92*H/DEV.h),zb=bigK*bigK*(3-2*bigK),
+    k=k0+(kB-k0)*zb,dw=DEV.w*k,dh=DEV.h*k;
+  const bob=Math.abs(Math.sin(walk))*-5*(1-zb*.6),sway=Math.sin(walk*.5)*4*(1-zb*.6);
+  const X=(W-dw-W*.02)*(1-zb)+(W-dw)/2*zb+sway,up=H-dh*.95,down=H+8,Y=down+(up-down)*e+bob+drop;   // looking up leaves the device below
+  const sx=X+DEV.sx*k,sy=Y+DEV.sy*k,sw=DEV.sw*k,sh=DEV.sh*k;dstat.phone++;devAt={X,Y,k,k0};
   phoneM=new DOMMatrix();phoneScr={x:sx,y:sy,w:sw,h:sh};
   // map only, drawn off-screen, then composited with a soft glow (cheap blur: downscale + upscale)
   const mw=Math.ceil(sw),mh=Math.ceil(sh);if(mapCv.width!=mw||mapCv.height!=mh){mapCv.width=mw;mapCv.height=mh}
   const m=mapCtx;m.setTransform(1,0,0,1,0,0);m.clearRect(0,0,mw,mh);
   {
-  const cs=MAPCS,ox=mw/2,oy=mh/2+3,mcx=px+mapOX,mcy=py+mapOY;
-  m.save();m.translate(ox,oy);m.rotate(-ang-Math.PI/2);m.scale(cs,cs);m.translate(-mcx,-mcy);
-  const R=Math.ceil(Math.hypot(sw,sh)/2/cs)+2,X0=Math.max(0,(mcx|0)-R),X1=Math.min(N-1,(mcx|0)+R),Y0=Math.max(0,(mcy|0)-R),Y1=Math.min(N-1,(mcy|0)+R);
+  const t=-ang-Math.PI/2,c=Math.cos(t),sn=Math.sin(t);
+  const sWall0=(x,y)=>x>=0&&y>=0&&x<N&&y<N&&map[y][x]&&seen[y*N+x];
+  const shown0=(x,y)=>seen[y*N+x]||(sWall0(x-1,y)||sWall0(x+1,y))&&(sWall0(x,y-1)||sWall0(x,y+1));
+  // size the map so everything revealed (and you) fits the screen, as the map turns with you
+  {let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;const add=(x,y)=>{const u=c*x-sn*y,v=sn*x+c*y;if(u<u0)u0=u;if(u>u1)u1=u;if(v<v0)v0=v;if(v>v1)v1=v};
+   add(px,py);for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(map[y][x]&&shown0(x,y))add(x+.5,y+.5);
+   const pad=(Math.abs(c)+Math.abs(sn))/2+.6,uc=(u0+u1)/2,vc=(v0+v1)/2;
+   const cap=MAPCS*(devAt?devAt.k/devAt.k0:1),fit=Math.min(cap,(mw-6)/(u1-u0+2*pad),(mh-8)/(v1-v0+2*pad));
+   const wcx=c*uc+sn*vc,wcy=-sn*uc+c*vc;   // centre of the revealed area, in the world
+   if(!mapFit.ok){mapFit={ok:true,cs:fit,x:wcx,y:wcy}}
+   const kk=1-Math.exp(-mapDT*5);mapFit.cs+=(fit-mapFit.cs)*kk;mapFit.x+=(wcx-mapFit.x)*kk;mapFit.y+=(wcy-mapFit.y)*kk;
+   if(fit<mapFit.cs)mapFit.cs=fit}   // never let anything slip off the edge while it settles
+  const cs=mapFit.cs,mcx=mapFit.x+mapOX,mcy=mapFit.y+mapOY,ucc=c*mcx-sn*mcy,vcc=sn*mcx+c*mcy,ox=mw/2,oy=mh/2;
+  m.save();m.translate(ox-cs*ucc,oy-cs*vcc);m.scale(cs,cs);m.rotate(t);
+  const X0=0,X1=N-1,Y0=0,Y1=N-1;
   const sWall=(x,y)=>x>=0&&y>=0&&x<N&&y<N&&map[y][x]&&seen[y*N+x];   // a seen wall
   // corner fill: an unseen wall square shows once seen walls touch it on a horizontal AND a vertical side
   const shown=(x,y)=>seen[y*N+x]||(sWall(x-1,y)||sWall(x+1,y))&&(sWall(x,y-1)||sWall(x,y+1));
   for(let y=Y0;y<=Y1;y++)for(let x=X0;x<=X1;x++){const v=map[y][x];if(!v||!shown(x,y))continue;m.fillStyle=v==6?'#4dff8a':'#62c4e6';m.fillRect(x-.01,y-.01,1.02,1.02)}   // walls + exit only
   m.restore();
-  {const t=-ang-Math.PI/2,c=Math.cos(t),sn=Math.sin(t),ax=ox+(c*-mapOX-sn*-mapOY)*cs,ay=oy+(sn*-mapOX+c*-mapOY)*cs;   // you
+  {const ax=ox+cs*(c*px-sn*py-ucc),ay=oy+cs*(sn*px+c*py-vcc);   // you
    m.fillStyle='#fff';m.beginPath();m.moveTo(ax,ay-3);m.lineTo(ax+2.2,ay+2.2);m.lineTo(ax,ay+1);m.lineTo(ax-2.2,ay+2.2);m.closePath();m.fill()}
   }
   for(const[g,f]of[[glowA,4],[glowB,2]]){const gw=Math.max(1,mw/f|0),gh=Math.max(1,mh/f|0);if(g.width!=gw||g.height!=gh){g.width=gw;g.height=gh}
@@ -762,6 +778,7 @@ function loop(now){
   if(state=='play'&&!edOpen)update(dt);
   if(badgeT>=0){badgeT+=dt;if(badgeT>3.7)badgeT=-1}
   grabVideo();updateAudio();
+  mapDT=dt;bigK=Math.max(0,Math.min(1,bigK+(bigOn?1:-1)*dt*3.5));
   phoneK=Math.max(0,Math.min(1,phoneK+(showMap&&state=='play'&&!scan.on&&!door.open?1:-1)*dt*4));
   dk=darkOn?Math.min(1,dk+dt*1.6):Math.max(0,dk-dt*1.6);toast=Math.max(0,toast-dt);
   if(ready&&!edOpen)render(now);
@@ -969,7 +986,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v62</div>
+<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v63</div>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
 </html>
