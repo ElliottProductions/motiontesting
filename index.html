@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0c0d10">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Είδωλα">
+
+<title>Είδωλα</title>
+<meta name="claude:search" content="Είδωλα (Eidola) is a retro first-person maze game in the style of early-90s raycasting shooters like Wolfenstein 3D, set in a dark server data hall. You collect ID badges from people lying on the floor, then try them one by one at a card scanner beside the elevator: wrong badges set off a buzzer and a red no-entry sign, the right ones open the doors. Ceiling screens play video with positional sound, and a hand-held scanner shows the map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+/* VOICE: retro arcade, 1992 shareware.
+   IDEA: a raycaster cabinet, the view framed like the original game's screen with a blue status bar.
+   PICTURE: the 3D maze itself, large, at the top.
+   COLOUR and TYPE: near-black housing, teal frame, status blue, yellow cable accent; Press Start 2P.
+   LAYOUT: modest title, game view, status bar, controls hint and touch pad. */
+:root{color-scheme:dark;--bg:#0c0d10;--ink:#e8e8ee;--frame:#0f4a4a;--bar:#1c3aa8;--bar2:#122878;--accent:#ebd72d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:980px;margin:0 auto;padding:max(18px,env(safe-area-inset-top)) max(3vw,10px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(3vw,10px,env(safe-area-inset-left))}
+html,body{overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+h1{font:400 clamp(16px,3vw,24px)/1.2 "Press Start 2P",monospace;margin:4px 0 14px;color:var(--accent);letter-spacing:1px}
+.screen{background:var(--frame);padding:clamp(6px,1.4vw,14px);border:3px solid #062626;box-shadow:inset 0 0 0 2px #1d7070}
+.view{position:relative;aspect-ratio:2/1;background:#000}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges}
+.ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;background:rgba(0,0,0,.72);font:400 clamp(10px,1.8vw,15px)/1.8 "Press Start 2P",monospace;cursor:pointer;padding:16px}
+.ov b{font-weight:400;color:var(--accent);font-size:clamp(14px,3vw,26px)}
+.ov[hidden]{display:none}
+.bar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;background:var(--bar);padding:6px;margin-top:6px;border:2px solid var(--bar2)}
+.cell{background:var(--bar2);box-shadow:inset 2px 2px 0 #08164a,inset -2px -2px 0 #3456c8;padding:6px 4px;text-align:center;font-family:"Press Start 2P",monospace}
+.cell small{display:block;font-size:clamp(7px,1.1vw,9px);color:#9fb3ff;margin-bottom:6px}
+.cell span{font-size:clamp(11px,2.2vw,20px);color:#fff;white-space:nowrap}
+.help{margin:14px 0 0;color:#a9acb8;font-size:14px}
+kbd{font:12px/1 monospace;background:#22252e;border:1px solid #3a3e4a;border-bottom-width:3px;border-radius:4px;padding:3px 6px;color:#fff}
+.pad{display:none;grid-template-columns:repeat(3,64px);gap:8px;justify-content:center;margin-top:16px}
+.pad button{height:56px;border:0;border-radius:10px;background:#1f2330;color:#fff;font-size:22px;touch-action:none;user-select:none}
+.pad button:active{background:var(--frame)}
+.pad .sm{font:400 9px/1.3 "Press Start 2P",monospace}
+.pad .sm[aria-pressed=true]{background:var(--frame);box-shadow:inset 0 0 0 2px var(--accent)}
+.tilt{display:none;text-align:center;color:#a9acb8;font-size:14px;margin:10px 0 0}
+@media (pointer:coarse){.pad,.tilt{display:grid}}
+/* movement stick: press = lean forward and walk, swipe down = lean back and walk backward */
+.stick{position:relative;width:72px;height:72px;border-radius:50%;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer;
+  background:radial-gradient(circle,#0b0d12 0 54%,#1b1f28 55% 69%,#2d3341 70% 100%);box-shadow:inset 0 3px 7px rgba(0,0,0,.75),0 2px 0 rgba(255,255,255,.07)}
+.stick::before,.stick::after{content:'';position:absolute;left:50%;margin-left:-5px;border:5px solid transparent;opacity:.5}
+.stick::before{top:3px;border-bottom:6px solid #cfd6e6}.stick::after{bottom:3px;border-top:6px solid #cfd6e6}
+.knob{position:absolute;left:19%;top:19%;width:62%;height:62%;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle at 42% 34%,#727a8e,#333847 55%,#171a22);transition:transform .09s ease-out,box-shadow .09s ease-out;
+  box-shadow:0 4px 6px rgba(0,0,0,.65),inset 0 -3px 5px rgba(0,0,0,.55),inset 0 2px 3px rgba(255,255,255,.2)}
+.knob::after{content:'';position:absolute;inset:24%;border-radius:50%;background:repeating-radial-gradient(circle,#262a35 0 1.5px,#3b404f 1.5px 3px);opacity:.85}
+.stick.fwd .knob{transform:perspective(120px) translateY(-26%) rotateX(28deg) scale(.95);box-shadow:0 12px 9px rgba(0,0,0,.6),inset 0 -2px 4px rgba(0,0,0,.5),inset 0 3px 4px rgba(255,255,255,.22)}
+.stick.back .knob{transform:perspective(120px) translateY(26%) rotateX(-28deg) scale(.95);box-shadow:0 -1px 5px rgba(0,0,0,.6),inset 0 -4px 6px rgba(0,0,0,.6),inset 0 1px 2px rgba(255,255,255,.15)}
+.pad .stick{width:64px;height:64px;justify-self:center}
+.vpad{display:none;position:absolute;left:10px;bottom:10px;gap:6px;z-index:2;grid-template-columns:46px 46px}
+.vpad button{width:46px;height:40px;border:0;border-radius:9px;background:rgba(20,24,34,.72);color:#fff;font-size:17px;touch-action:none;user-select:none;-webkit-user-select:none}
+.vpad .sm{font:400 7px/1.25 "Press Start 2P",monospace}
+.vpad button:active,.vpad .sm[aria-pressed=true]{background:rgba(15,74,74,.9)}
+.portrait .wrap{height:100vh;height:100dvh;display:flex;flex-direction:column;padding:max(6px,env(safe-area-inset-top)) 6px max(6px,env(safe-area-inset-bottom))}
+.portrait h1,.portrait .help,.portrait .pad,.portrait .tilt{display:none}
+.portrait .screen{flex:1;display:flex;flex-direction:column;min-height:0;padding:4px;border-width:2px}
+.portrait .view{aspect-ratio:auto;flex:1;min-height:0}
+.portrait .vpad{display:grid}
+.portrait .bar{grid-template-columns:repeat(3,minmax(0,1fr));padding:4px;gap:4px;margin-top:4px}
+.portrait .cell{padding:4px 2px}.portrait .cell.opt{display:none}
+@media(max-width:600px){.bar{grid-template-columns:repeat(3,minmax(0,1fr))}.cell.opt{display:none}}
+</style>
+<div class="wrap">
+  <h1>Είδωλα</h1>
+  <div class="screen">
+    <div class="view">
+      <canvas id="c" width="640" height="320"></canvas>
+      <div class="vpad" id="vpad"><div class="stick" role="button" aria-label="Move: press to walk forward, swipe down to walk back"><div class="knob"></div></div></div>
+      <div class="ov" id="ov"><b>Είδωλα</b><div>Collect ID badges from the people<br>lying on the floor, then find the<br>card scanner by the elevator.<br>Only some badges open it.</div><div class="go" style="color:var(--accent)">Loading wall textures…</div><div class="ovbtns"><button id="openEd" type="button">Floor editor</button></div><div id="floorsInfo"></div></div>
+    </div>
+    <div class="bar">
+      <div class="cell"><small>FLOOR</small><span id="hFloor">1</span></div>
+      <div class="cell"><small>SCORE</small><span id="hScore">0</span></div>
+      <div class="cell"><small>BADGES</small><span id="hDrv">0/0</span></div>
+      <div class="cell opt"><small>TIME</small><span id="hTime">0:00</span></div>
+      <div class="cell opt"><small>HEADING</small><span id="hDir">E</span></div>
+    </div>
+  </div>
+  <p class="help"><kbd>↑</kbd> <kbd>↓</kbd> move · <kbd>←</kbd> <kbd>→</kbd> turn · <kbd>,</kbd> <kbd>.</kbd> or <kbd>A</kbd> <kbd>D</kbd> strafe · <kbd>Shift</kbd> run · <kbd>M</kbd> phone map · <kbd>X</kbd> lights · <button class="linkbtn" id="openEd2" type="button">Design your own floors</button></p>
+  <div class="pad" id="pad">
+    <span></span><div class="stick" role="button" aria-label="Move: press to walk forward, swipe down to walk back"><div class="knob"></div></div><span></span>
+    <button data-k="a" aria-label="Step left">⇠</button><span></span><button data-k="d" aria-label="Step right">⇢</button>
+  </div>
+  <p class="tilt" id="tiltMsg">Turn yourself and the phone to look around: 90° in real life is 90° in the game.</p>
+</div>
+<style>
+.wrap[hidden],#ed[hidden]{display:none!important}
+#ed{max-width:980px;margin:0 auto;padding:max(14px,env(safe-area-inset-top)) max(3vw,10px) max(28px,env(safe-area-inset-bottom))}
+#ed h2{font:400 clamp(13px,2.4vw,18px)/1.3 "Press Start 2P",monospace;color:var(--accent);margin:0}
+.ed-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.ed-row label{font-size:14px;color:#a9acb8;display:flex;gap:6px;align-items:center}
+#ed button,#ed select{min-height:40px;border:0;border-radius:8px;background:#1f2330;color:#fff;font:15px system-ui,sans-serif;padding:0 12px}
+#ed select{padding:0 8px}#ed button:focus-visible,#ed select:focus-visible{outline:2px solid var(--accent)}
+#ed button.primary{background:var(--frame);box-shadow:inset 0 0 0 2px #1d7070;font-weight:600}
+.ed-tools{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px}
+.ed-tools button{flex:none;width:64px;min-height:62px!important;padding:4px!important;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px!important;line-height:1.1}
+.ed-tools button[aria-pressed=true]{background:var(--frame)!important;box-shadow:inset 0 0 0 2px var(--accent)}
+.ed-tools .ic{width:30px;height:30px;display:grid;place-items:center;font-size:20px;border-radius:4px;background:#0f1117}
+.ed-tools canvas{width:30px;height:30px;border-radius:4px}
+.ed-hint{color:#a9acb8;font-size:14px;min-height:20px;margin:2px 0 8px}
+.ed-wrap{overflow:auto;max-height:70vh;max-height:70dvh;background:#07080b;border:2px solid #1d7070;border-radius:6px}
+#edCv{display:block;touch-action:none}
+.ed-check{list-style:none;margin:10px 0;padding:0;font-size:14px;display:grid;gap:4px}
+.ed-check li{padding:6px 10px;border-radius:6px;background:#141720}
+.ed-check .ok{color:#8fe3a8}.ed-check .warn{color:#ffd36b}.ed-check .bad{color:#ff8a8a}
+#ed textarea{width:100%;min-height:80px;background:#0f1117;color:#e8e8ee;border:1px solid #2a2f3c;border-radius:8px;font:13px/1.4 monospace;padding:8px;margin:8px 0}
+#ed details{margin-top:8px;color:#a9acb8}#ed summary{cursor:pointer;min-height:32px}
+.ovbtns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.ovbtns button{font:400 clamp(8px,1.4vw,11px)/1 "Press Start 2P",monospace;color:#fff;background:#1f2330;border:2px solid #3a4152;border-radius:8px;padding:10px 12px;cursor:pointer}
+#floorsInfo{font:13px/1.5 system-ui,sans-serif;color:#cfd6e6}
+#floorsInfo button{font:inherit;color:var(--accent);background:none;border:0;text-decoration:underline;cursor:pointer;padding:4px}
+.linkbtn{font:inherit;color:var(--accent);background:none;border:0;text-decoration:underline;cursor:pointer;padding:0}
+</style>
+<section id="ed" hidden>
+  <div class="ed-row"><button id="edBack">◀ Back to game</button><h2>Floor editor</h2></div>
+  <div class="ed-row">
+    <label>Floor <select id="edFloor"></select></label><button id="edAdd">+ New floor</button><button id="edDel">Delete floor</button>
+  </div>
+  <div class="ed-row">
+    <label>Size <select id="edSize"></select></label><button id="edRand">Start from random maze</button><button id="edClear">Empty room</button>
+    <span style="display:flex;gap:8px;align-items:center;color:#a9acb8;font-size:14px">Zoom <button id="edZoomOut" aria-label="Zoom out">−</button><button id="edZoomIn" aria-label="Zoom in">+</button></span>
+  </div>
+  <div class="ed-tools" id="edTools"></div>
+  <div class="ed-hint" id="edHint"></div>
+  <div class="ed-wrap" id="edWrap"><canvas id="edCv"></canvas></div>
+  <ul class="ed-check" id="edCheck"></ul>
+  <div class="ed-row"><button id="edPlay" class="primary">▶ Play this floor</button><button id="edCopy">Copy floor code</button><button id="edCopyAll">Copy all floors</button></div>
+  <details><summary>Load a floor code</summary><textarea id="edCode" placeholder="Paste a code that starts with EIDOLA1:"></textarea><button id="edLoad">Load floor(s)</button></details>
+</section>
+
+<script>
+{
+let W=640,H=320,F=320;const T=64;   // F: vertical focal length in pixels
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let img=ctx.createImageData(W,H),buf=new Uint32Array(img.data.buffer);
+const pack=(r,g,b)=>(0xff000000|(b<<16)|(g<<8)|r)>>>0;
+const CEIL=pack(17,18,22),FLOOR=pack(32,33,38);   // dark ceiling and floor
+const hs=n=>{const v=Math.sin(n*127.1+311.7)*43758.5453;return v-Math.floor(v)};
+
+// ---------- textures ----------
+// Walls: 256px photo textures packed in atlas.jpg (2 frames each for blinking LEDs). Sprites: 64px procedural.
+const TW=256,NWALL=8;   // 1-5 photo walls, 6 exit, 7 exit (scanner: denied), 8 exit (doors open)
+function makeTex(fn){const a=new Uint32Array(T*T);for(let y=0;y<T;y++)for(let x=0;x<T;x++){const c=fn(x,y);a[y*T+x]=c?pack(c[0]|0,c[1]|0,c[2]|0):0}return a}
+const shade=a=>a.map(p=>p?pack((p&255)*.66|0,((p>>8)&255)*.66|0,((p>>16)&255)*.66|0):0);
+// emission mask: bright, saturated pixels (LEDs, lit panels) keep glowing when the lights go down
+function emis(a){const e=new Uint16Array(a.length);for(let i=0;i<a.length;i++){const p=a[i],r=p&255,g=(p>>8)&255,b=(p>>16)&255,
+  mx=Math.max(r,g,b),mn=Math.min(r,g,b),sat=(mx-mn)/(mx+1),v=Math.min(1,Math.max(0,(mx-135)/85))*(sat>.25?1:.45);e[i]=v*256|0}return e}
+const TEX={};let ready=false;
+const atlas=new Image();
+atlas.onload=()=>{const c=document.createElement('canvas');c.width=TW;c.height=TW*NWALL*2;
+  const g=c.getContext('2d');g.drawImage(atlas,0,0);
+  const all=new Uint32Array(g.getImageData(0,0,TW,c.height).data.buffer);
+  for(let id=1;id<=NWALL;id++)TEX[id]=[0,1].map(f=>{const o=((id-1)*2+f)*TW*TW,a=all.slice(o,o+TW*TW);return[a,shade(a),emis(a)]});
+  ready=true;ov.querySelector('.go').textContent='Click or press Enter'};
+atlas.onerror=()=>{ov.querySelector('.go').textContent='Could not load wall textures'};
+atlas.src='atlas.jpg';
+function lampS(x,y){
+  if(y<=1)return(x==31||x==32)?[90,90,100]:null;
+  if(y<=5&&x>=20&&x<=43)return(y==2||y==5||x==20||x==43)?[140,145,160]:[240,244,255];
+  if(y==6&&x>=22&&x<=41)return[175,195,255];
+  return null}
+const SPR={lamp:makeTex(lampS)},SPRS={lamp:T};
+const SPRE={lamp:new Uint16Array(T*T).fill(256)};
+{const im=new Image();im.onload=()=>{const n=im.width,c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d');g.drawImage(im,0,0);
+  const a=new Uint32Array(g.getImageData(0,0,n,n).data.buffer).map(p=>(p>>>24)>127?(p|0xff000000)>>>0:0);
+  SPR.body=a;SPRS.body=n;SPRE.body=new Uint16Array(n*n)};im.src='body.png'}
+
+// ---------- ceiling screens: scale, geometry, video and positional audio ----------
+// Scale: the camera sits at half wall height. Eyes at 6 ft => 1 map square = 12 ft (walls 12 ft tall).
+const MAPCS=3.4,FT=12,EYE=.5,HEAR_FT=80,MAIN_FT=55,SCREEN_GAP=20/FT;     // clearly heard up to 55 ft, faintly out to 80 ft; screens at least 20 ft apart (two can be heard at once)
+const SWID=.7,FL=.39,TIL=20*Math.PI/180,ZT=.98,ZB=ZT-FL*Math.cos(TIL),KB=FL*Math.sin(TIL),ZC=(ZT+ZB)/2;
+const VW=256,VH=144,vcv=document.createElement('canvas');vcv.width=VW;vcv.height=VH;
+const vctx=vcv.getContext('2d',{willReadFrequently:true});
+let vtex=new Uint32Array(VW*VH).fill(pack(8,10,14));
+const BEZEL=pack(20,21,26);
+const vid=document.createElement('video');vid.loop=true;vid.playsInline=true;vid.setAttribute('playsinline','');vid.preload='auto';
+let wantPlay=false,ac=null,gL=null,gR=null,humG=null,hear={feet:Infinity,n:0,vol:0,L:50,R:50};
+fetch('screen.mp4').then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>{vid.src=URL.createObjectURL(b);if(wantPlay)vid.play().catch(()=>{})}).catch(()=>{vid.src='screen.mp4';if(wantPlay)vid.play().catch(()=>{})});
+function startAV(){wantPlay=true;
+  try{if(!ac){const AC=window.AudioContext||window.webkitAudioContext;ac=new AC();
+    const src=ac.createMediaElementSource(vid),mg=ac.createChannelMerger(2);
+    gL=ac.createGain();gR=ac.createGain();gL.gain.value=gR.gain.value=0;
+    src.connect(gL);src.connect(gR);gL.connect(mg,0,0);gR.connect(mg,0,1);mg.connect(ac.destination);makeHum()}
+    if(ac.state=='suspended')ac.resume()}catch(e){gL=gR=null}
+  if(vid.src){const p=vid.play();if(p&&p.catch)p.catch(()=>{})}}
+// Server-room hum: soft fan noise (different in each ear) + low electrical tones, at one steady level everywhere.
+const HUM=1.44;   // background hum level (4.5x the original .32)
+function makeHum(){try{
+  humG=ac.createGain();humG.gain.value=0;
+  const lim=ac.createDynamicsCompressor();lim.threshold.value=-6;lim.knee.value=6;lim.ratio.value=12;lim.attack.value=.005;lim.release.value=.2;
+  humG.connect(lim);lim.connect(ac.destination);   // limiter keeps the louder hum from distorting
+  const mg=ac.createChannelMerger(2);mg.connect(humG);
+  for(let ch=0;ch<2;ch++){                                   // brown noise, one buffer per ear
+    const len=ac.sampleRate*4,buf=ac.createBuffer(1,len,ac.sampleRate),d=buf.getChannelData(0);let b=0;
+    for(let i=0;i<len;i++){b=(b+.02*(Math.random()*2-1))/1.02;d[i]=b*3.2}
+    const n=ac.createBufferSource();n.buffer=buf;n.loop=true;
+    const lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=420+ch*40;lp.Q.value=.4;
+    const bp=ac.createBiquadFilter();bp.type='bandpass';bp.frequency.value=900;bp.Q.value=.7;
+    const g1=ac.createGain();g1.gain.value=.16;const g2=ac.createGain();g2.gain.value=.035;
+    const lfo=ac.createOscillator(),lg=ac.createGain();lfo.frequency.value=.11+ch*.04;lg.gain.value=70;lfo.connect(lg);lg.connect(lp.frequency);lfo.start();
+    n.connect(lp);lp.connect(g1);g1.connect(mg,0,ch);n.connect(bp);bp.connect(g2);g2.connect(mg,0,ch);n.start(0,ch*1.7)}
+  for(const[f,v]of[[60,.05],[120,.035],[180,.012],[240,.006]]){   // mains hum + harmonics, centred
+    const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f*(1+(Math.random()-.5)*.002);g.gain.value=v;o.connect(g);g.connect(humG);o.start()}
+}catch(e){humG=null}}
+// Every screen plays the same synced loop, so each audible screen just adds its own left/right gain.
+// Volume: full under a screen, silent at 40 ft (head at 6 ft to screen centre).
+// Balance for a screen directly to one side depends on distance; in between it scales with the bearing.
+const panMax=ft=>ft<10?65:ft<20?75:ft<30?80:90;   // % in the near ear when the screen is straight to that side
+function updateAudio(){
+  let Lt=0,Rt=0,n=0,near=Infinity;
+  for(const sc of screens){const ft=Math.hypot(sc.x-px,sc.y-py,ZC-EYE)*FT;if(ft<near)near=ft;if(ft>=HEAR_FT)continue;n++;
+    const vol=ft<=MAIN_FT?1-ft/MAIN_FT*.92:.08*(1-(ft-MAIN_FT)/(HEAR_FT-MAIN_FT)),   // 8% at 55 ft, fading to 0 at 80 ft
+      p=Math.sin(Math.atan2(sc.y-py,sc.x-px)-ang);   // p: +1 = directly right, -1 = directly left
+    const R=.5+(panMax(ft)/100-.5)*p,L=1-R,m=Math.max(L,R);
+    Lt+=vol*L/m;Rt+=vol*R/m}
+  if(state!='play'){Lt=Rt=0}
+  Lt=Math.min(1,Lt);Rt=Math.min(1,Rt);
+  if(gL){const t=ac.currentTime;gL.gain.setTargetAtTime(Lt,t,.05);gR.gain.setTargetAtTime(Rt,t,.05)}
+  else vid.volume=Math.max(Lt,Rt);
+  if(humG)humG.gain.setTargetAtTime(state=='play'?HUM:0,ac.currentTime,.25);   // steady hum everywhere (no ducking near screens)
+  const sum=Lt+Rt||1;hear={feet:near,n,vol:Math.max(Lt,Rt),L:Math.round(Lt/sum*100),R:Math.round(Rt/sum*100)}}
+function grabVideo(){if(vid.readyState>=2){try{vctx.drawImage(vid,0,0,VW,VH);vtex=new Uint32Array(vctx.getImageData(0,0,VW,VH).data.buffer)}catch(e){}}}
+// each screen is two panels back to back (a V shape), both tilted forward to face down at you; draw the one facing you
+const CASE_T=.06,CASE_M=.028,CASE=pack(30,32,38),CASE_EDGE=pack(62,66,76);   // screen casing: depth and overhang (in squares)
+function drawScreens(dX,dY,pX,pY){
+  // farthest first, so nearer screens are drawn over farther ones
+  const order=screens.map(sc=>[Math.hypot(sc.x-px,sc.y-py),sc]).filter(a=>a[0]<=16).sort((a,b)=>b[0]-a[0]);
+  // the casing box sits behind the picture: pushed back along the screen's normal and a little larger all round
+  const SL=Math.hypot(KB,ZT-ZB),bk=-CASE_T*(ZT-ZB)/SL,bz=CASE_T*KB/SL,ek=CASE_M*KB/SL,ez=CASE_M*(ZT-ZB)/SL;
+  for(const[,sc]of order){
+    const sd=((px-sc.x)*sc.nx+(py-sc.y)*sc.ny)>=0?1:-1,nx=sc.nx*sd,ny=sc.ny*sd,tx=ny,ty=-nx;
+    const ox=px-sc.x,oy=py-sc.y,on=ox*nx+oy*ny,ot=ox*tx+oy*ty;
+    // one flat panel: bottom edge at (kb,zb), top edge at (kt,zt) (k = toward you), half-width hw
+    const panel=(kb,zB,kt,zt,hw,solid)=>{
+      const dz=zt-zB;
+      for(let x=0;x<W;x++){
+        const cam=2*x/W-1,rx=dX+pX*cam,ry=dY+pY*cam,rn=rx*nx+ry*ny,rt=rx*tx+ry*ty;
+        if(Math.abs(rn)<1e-6)continue;
+        const db=(kb-on)/rn,dtp=(kt-on)/rn;if(db<=.05||dtp<=.05)continue;
+        const sb=ot+db*rt,ds=ot+dtp*rt-sb,dd=dtp-db;
+        let l0=0,l1=1;
+        if(Math.abs(ds)<1e-9){if(Math.abs(sb)>hw)continue}
+        else{let a=(-hw-sb)/ds,b=(hw-sb)/ds;if(a>b){const q=a;a=b;b=q}if(a>l0)l0=a;if(b<l1)l1=b;if(l0>=l1)continue}
+        const yAt=l=>H/2-(zB+l*dz-EYE)*F/(db+l*dd);
+        const y0=Math.max(0,Math.ceil(yAt(l1))),y1=Math.min(H,yAt(l0)),zw=zb[x];
+        for(let y=y0;y<y1;y++){
+          const Y=(H/2-y)/F,l=(zB-EYE-Y*db)/(Y*dd-dz),d=db+l*dd;if(d>=zw)continue;
+          const u=(sb+l*ds+hw)/(2*hw);let c;
+          if(solid){c=(l<.04||u<.015||u>.985)?CASE_EDGE:CASE;if(dk>0)c=tint(c,lightAt(d))}
+          else{const v=1-l;
+            if(u<.03||u>.97||v<.05||v>.95)c=dk>0?tint(BEZEL,lightAt(d)):BEZEL;
+            else c=vtex[Math.min(VH-1,v*VH|0)*VW+Math.min(VW-1,u*VW|0)]}
+          buf[y*W+x]=c}}};
+    const zTop=Math.min(.995,ZT+bz+ez);
+    panel(bk-ek,ZB+bz-ez,KB+bk+ek,zTop,SWID/2+CASE_M,true);   // casing box behind
+    panel(0,ZB,KB,ZT,SWID/2,false)}}                          // the picture (bottom edges meet in the middle, tops lean toward you)
+// ---------- maze ----------
+let N,map,seen,goal,sprites,screens=[],px,py,ang,floor=1,score=0,got=0,total=0,t0=0,state='title',showMap=true,phoneK=0,walk=0,mapOX=0,mapOY=0,flash=0,toastMsg=null,darkOn=true,dk=1,toast=0;
+function build(){
+  {const plan=floorPlan(floor);if(plan&&loadFloor(plan))return}   // a floor you designed
+  N=Math.min(19+floor*4,43)|1;
+  map=Array.from({length:N},()=>new Uint8Array(N).fill(1));
+  const st=[[1,1]];map[1][1]=0;
+  while(st.length){const[cx,cy]=st[st.length-1];
+    const nb=[[2,0],[-2,0],[0,2],[0,-2]].filter(([dx,dy])=>{const nx=cx+dx,ny=cy+dy;return nx>0&&ny>0&&nx<N-1&&ny<N-1&&map[ny][nx]})
+    if(!nb.length){st.pop();continue}
+    const[dx,dy]=nb[Math.random()*nb.length|0];map[cy+dy/2][cx+dx/2]=0;map[cy+dy][cx+dx]=0;st.push([cx+dx,cy+dy])}
+  for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++)if(map[y][x]&&(x+y)%2&&Math.random()<.08)map[y][x]=0;
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(map[y][x]){const r=Math.random();map[y][x]=1+(r*5|0)}
+  // farthest cell = goal
+  const d=new Int16Array(N*N).fill(-1),q=[[1,1]];d[N+1]=0;let far=[1,1];
+  while(q.length){const[x,y]=q.shift();far=[x,y];
+    for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(!map[ny][nx]&&d[ny*N+nx]<0){d[ny*N+nx]=d[y*N+x]+1;q.push([nx,ny])}}}
+  goal=far;
+  {const D=[[1,0],[-1,0],[0,1],[0,-1]],od=D.find(([dx,dy])=>!map[far[1]+dy][far[0]+dx]);
+   let ex=od&&map[far[1]-od[1]][far[0]-od[0]]?[-od[0],-od[1]]:D.find(([dx,dy])=>map[far[1]+dy][far[0]+dx]);
+   map[far[1]+ex[1]][far[0]+ex[0]]=6;exitWall={x:far[0]+ex[0],y:far[1]+ex[1],dx:ex[0],dy:ex[1]}}
+  bag=[];scan={on:false,i:0,t:0,res:null,blip:false,locked:false};door={open:false,denyT:0,openT:0};
+  sprites=[];const open=[];
+  for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++)if(!map[y][x]){open.push([x,y]);if(x%4==1&&y%4==1)sprites.push({x:x+.5,y:y+.5,t:'lamp'})}
+  total=Math.min(5,open.length-2);got=0;const order=[0,1,2,3,4].sort(()=>Math.random()-.5);   // 5 people, one of each badge
+  
+  for(let i=0;i<total;){const[x,y]=open[Math.random()*open.length|0];
+    if((x>2||y>2)&&!(x==goal[0]&&y==goal[1])&&!sprites.some(s=>s.t=='body'&&(s.x|0)==x&&(s.y|0)==y)){sprites.push({x:x+.5+(Math.random()-.5)*.3,y:y+.5+(Math.random()-.5)*.3,t:'body',badge:true,bi:order[i]});i++}}
+  // ceiling screens: straight corridor cells, never closer than SCREEN_GAP to each other
+  screens=[];const cand=[];
+  for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++){if(map[y][x])continue;
+    const ew=!map[y][x-1]&&!map[y][x+1]&&map[y-1][x]&&map[y+1][x],ns=!map[y-1][x]&&!map[y+1][x]&&map[y][x-1]&&map[y][x+1];
+    if((ew||ns)&&x+y>5&&!(x==goal[0]&&y==goal[1]))cand.push({x:x+.5,y:y+.5,nx:ew?1:0,ny:ew?0:1})}
+  for(let i=cand.length-1;i>0;i--){const j=Math.random()*(i+1)|0,q=cand[i];cand[i]=cand[j];cand[j]=q}
+  for(const c of cand)if(Math.random()<.3&&screens.every(o=>Math.hypot(o.x-c.x,o.y-c.y)>=SCREEN_GAP))screens.push(c);
+  sprites=sprites.filter(sp=>!(sp.t=='lamp'&&screens.some(c=>Math.hypot(c.x-sp.x,c.y-sp.y)<.6)));
+  seen=new Uint8Array(N*N);mapOX=mapOY=0;badgeT=-1;px=1.5;py=1.5;ang=map[1][2]?Math.PI/2:0;t0=performance.now()}
+
+// ---------- input ----------
+const keys={};
+const GAME=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' ','Shift','a','d','w','s',',','.','m','Enter','A','D','W','S','M','x','X']);
+addEventListener('keydown',e=>{if(edOpen||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))return;if(GAME.has(e.key))e.preventDefault();keys[e.key]=true;
+  if(e.key=='m'||e.key=='M')showMap=!showMap;
+  if((e.key=='x'||e.key=='X')&&!e.repeat){darkOn=!darkOn;toast=1.4;toastMsg=null}
+  if(e.key=='Enter'&&state!='play')start()});
+addEventListener('keyup',e=>{keys[e.key]=false});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
+const ov=document.getElementById('ov');
+ov.addEventListener('click',e=>{const b=e.target.closest('button');if(b){e.stopPropagation();if(b.id=='openEd')openEditor();else if(b.id=='useRandom'){useMine=!useMine;saveUse();floorsInfo()}return}start()});
+for(const b of document.querySelectorAll('#pad button[data-k],#vpad button[data-k]')){const k=b.dataset.k;
+  b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true;if(state!='play')start()});
+  for(const ev of['pointerup','pointerleave','pointercancel'])b.addEventListener(ev,()=>keys[k]=false)}
+// ---------- phone controls: look around by turning the phone (1:1 heading), drag to turn ----------
+let tiltOn=false,tiltSeen=false,lastHead=null,headDelta=0,dragDX=0,dragX=null;
+const tiltBtn=document.getElementById('tiltBtn')||document.createElement('button'),   // (no on-screen LOOK button any more)
+  tiltMsg=document.getElementById('tiltMsg');
+const D2R=Math.PI/180;
+function screenAngle(){const a=(screen.orientation&&screen.orientation.angle)??window.orientation??0;return((a%360)+360)%360}
+// Heading (radians, clockwise) of where the phone is facing, flattened onto the floor.
+// Uses the direction out of the back of the phone plus the screen's "up" edge, so it stays
+// stable whether the phone is held upright, tilted, flat, portrait or landscape.
+function heading(e){
+  const a=e.alpha*D2R,b=e.beta*D2R,g=e.gamma*D2R,ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),cg=Math.cos(g),sg=Math.sin(g);
+  const back=[-(ca*sg+sa*sb*cg),-(sa*sg-ca*sb*cg)];           // -Z axis of the phone, x=east y=north
+  const dy=[-sa*cb,ca*cb],dx=[ca*cg-sa*sg*sb,sa*cg+ca*sg*sb];  // phone's top edge and right edge
+  const o=screenAngle(),up=o==90?dx:o==270?[-dx[0],-dx[1]]:o==180?[-dy[0],-dy[1]]:dy;
+  const hx=back[0]+up[0],hy=back[1]+up[1];
+  if(hx*hx+hy*hy<.04)return null;
+  return Math.atan2(hx,hy)}
+function onOrient(e){if(e.alpha==null||e.beta==null||e.gamma==null)return;tiltSeen=true;
+  const h=heading(e);if(h==null){lastHead=null;return}
+  if(lastHead!=null){let d=h-lastHead;d=Math.atan2(Math.sin(d),Math.cos(d));if(tiltOn)headDelta+=d}
+  lastHead=h}
+function setTilt(on,msg){tiltOn=on;lastHead=null;tiltBtn.setAttribute('aria-pressed',on);tiltBtn.innerHTML=on?'LOOK<br>ON':'LOOK<br>OFF';if(msg)tiltMsg.textContent=msg}
+// ---- move the phone to move: you travel forward/back only while the phone itself is moving forward/back ----
+// Push the phone away from you = forward. (Phones disagree on the sign of z; MOTION_SIGN sets which way counts as forward.)
+// We integrate that into the phone's speed (with a small leak so sensor drift dies out); the player moves at a
+// matching speed and stops the moment the phone's movement stops. No glide, no easing.
+const MOTION_SIGN=1;   // on the phone tested, pushing the phone away reads as +z (opposite to the spec's description), so no flip
+const MOVE_GAIN=5,MOVE_MAX=4.5;   // squares/s per m/s of phone speed. No cutoffs: every movement counts, slow = slow, a steady glide keeps you moving
+let phoneV=0,gz=null,mdir=0,brake=0;   // phone speed (m/s, + = away from you), the direction it's moving, and "still braking" (sign of the braking jolt)
+function onMotion(e){
+  if(state!='play'){phoneV=0;mdir=0;brake=0;return}
+  let az=e.acceleration&&e.acceleration.z;
+  if(az==null){const r=e.accelerationIncludingGravity&&e.accelerationIncludingGravity.z;if(r==null)return;   // no gravity-free reading: remove gravity ourselves
+    gz=gz==null?r:gz*.9+r*.1;az=r-gz}
+  const dt=Math.min(.05,(e.interval>1?e.interval/1000:e.interval)||.016);
+  const a=az*MOTION_SIGN;                               // + = accelerating away from you (forward)
+  if(brake){if(a==0||Math.sign(a)!=brake){brake=0;mdir=0}else{phoneV=0;return}}   // still in the stopping jolt: stay stopped, never reverse
+  phoneV+=a*dt;                                         // speed holds steady while the phone glides at a steady pace
+  if(!mdir&&phoneV)mdir=Math.sign(phoneV);
+  if(mdir&&phoneV*mdir<=0){phoneV=0;brake=-mdir}}     // the push (or pull) has been braked to a stop
+const phoneSpeed=()=>phoneV;
+async function enableTilt(){
+  if(typeof DeviceOrientationEvent=='undefined'){setTilt(false,'This browser has no motion sensors. Drag across the view to turn.');return}
+  try{if(typeof DeviceOrientationEvent.requestPermission=='function'){const r=await DeviceOrientationEvent.requestPermission();
+    if(r!=='granted'){setTilt(false,'Motion access was declined. Drag across the view to turn.');return}}}
+  catch(err){setTilt(false,'Motion sensors are blocked here. Drag across the view to turn.');return}
+  addEventListener('deviceorientation',onOrient);
+  try{if(typeof DeviceMotionEvent!='undefined'&&typeof DeviceMotionEvent.requestPermission=='function')await DeviceMotionEvent.requestPermission()}catch(e){}
+  addEventListener('devicemotion',onMotion);
+  setTilt(true,'Turn yourself and the phone to look around: the view turns as far as the phone does.');
+  setTimeout(()=>{if(!tiltSeen){setTilt(false,'Motion sensors are blocked in this view. Drag across the view to turn, or open the game on its own page.')}},1500)}
+tiltBtn.addEventListener('click',()=>{if(tiltOn)setTilt(false,'Phone look is off. Drag across the view to turn.');else enableTilt()});
+const view=cv.parentElement;view.style.touchAction='none';
+// phone-screen hit test: canvas point -> phone-local point (uses the transform the phone was last drawn with)
+let phoneM=null,phoneScr=null,mapDrag=null,lastTap=0;
+function phoneLocal(e){if(!phoneM||phoneK<.9)return null;const r=cv.getBoundingClientRect();
+  const p=phoneM.inverse().transformPoint(new DOMPoint((e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height));
+  const q=phoneScr;return p.x>=q.x&&p.x<=q.x+q.w&&p.y>=q.y&&p.y<=q.y+q.h?p:null}
+function panMap(dx,dy){const t=ang+Math.PI/2,c=Math.cos(t),s=Math.sin(t);
+  mapOX-= (c*dx-s*dy)/MAPCS;mapOY-=(s*dx+c*dy)/MAPCS;
+  mapOX=Math.max(-px,Math.min(N-px,mapOX));mapOY=Math.max(-py,Math.min(N-py,mapOY))}
+view.addEventListener('pointerdown',e=>{if(state!='play')return;
+  const p=phoneLocal(e);
+  if(p){e.preventDefault();const now=performance.now();if(now-lastTap<320){mapOX=mapOY=0}lastTap=now;
+    mapDrag={x:p.x,y:p.y};try{view.setPointerCapture(e.pointerId)}catch(_){}return}
+  // on a phone you turn by turning the phone, so dragging the view doesn't turn you (it's only a fallback if motion sensors are blocked)
+  if(e.pointerType!='mouse'&&!(matchMedia('(pointer:coarse)').matches&&tiltOn)){dragX=e.clientX;try{view.setPointerCapture(e.pointerId)}catch(_){}}});
+view.addEventListener('pointermove',e=>{
+  if(mapDrag){const r=cv.getBoundingClientRect(),p=phoneM.inverse().transformPoint(new DOMPoint((e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height));
+    panMap(p.x-mapDrag.x,p.y-mapDrag.y);mapDrag={x:p.x,y:p.y};return}
+  if(dragX!=null){dragDX+=(e.clientX-dragX)*(W/view.clientWidth);dragX=e.clientX}});
+for(const ev of['pointerup','pointercancel'])view.addEventListener(ev,()=>{dragX=null;mapDrag=null});
+for(const b of document.querySelectorAll('#vpad button'))b.addEventListener('pointerdown',e=>e.stopPropagation());
+// movement stick: pressing walks forward; a swipe down switches to walking backward, a swipe up switches back; letting go stops
+for(const st of document.querySelectorAll('.stick')){
+  let id=null,mode=0,ext=0;
+  const set=m=>{mode=m;keys.ArrowUp=m==1;keys.ArrowDown=m==-1;st.classList.toggle('fwd',m==1);st.classList.toggle('back',m==-1)};
+  st.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();if(state!='play')start();phoneV=0;mdir=0;brake=0;   // touching the stick also clears any phone-motion drift
+   
+    id={y:e.clientY};ext=0;try{st.setPointerCapture(e.pointerId)}catch(_){}set(1)});
+  st.addEventListener('pointermove',e=>{if(!id)return;const dy=e.clientY-id.y;
+    if(mode==1){ext=Math.min(ext,dy);if(dy>ext+14){set(-1);ext=dy}}      // swiped down
+    else{ext=Math.max(ext,dy);if(dy<ext-14){set(1);ext=dy}}});           // swiped up
+  for(const ev of['pointerup','pointercancel','lostpointercapture'])st.addEventListener(ev,()=>{if(!id)return;id=null;set(0)})}
+// Portrait phones: tall view. Horizontal field of view stays the same; the extra height shows more ceiling and floor.
+function setRes(w,h,f){if(w==W&&h==H&&f==F)return;W=w;H=h;F=f;cv.width=W;cv.height=H;img=ctx.createImageData(W,H);buf=new Uint32Array(img.data.buffer);
+  zb=new Float32Array(W);ceilRow=new Uint32Array(H);floorRow=new Uint32Array(H)}
+function layout(){
+  const por=matchMedia('(pointer:coarse)').matches&&innerHeight>innerWidth;
+  document.documentElement.classList.toggle('portrait',por);
+  if(!por){setRes(640,320,320);return}
+  const r=view.getBoundingClientRect();if(r.width<10)return;
+  const w=360,h=Math.max(360,Math.min(900,Math.round(w*r.height/r.width)));
+  setRes(w,h,Math.round(w*.76))}
+addEventListener('resize',()=>requestAnimationFrame(layout));addEventListener('orientationchange',()=>setTimeout(layout,250));
+function start(){if(!ready)return;if(state!='play'&&!tiltOn&&!tiltSeen&&matchMedia('(pointer:coarse)').matches)enableTilt();if(state=='done')floor++;if(state!='play'){build();state='play';ov.hidden=true}startAV()}
+
+// ---------- update ----------
+const solid=(x,y)=>map[y|0][x|0]>0;
+// move with collision; if a step would go into a wall, slide right up to it instead of stopping a step short
+// (so how close you get doesn't depend on the frame rate)
+function tryMove(dx,dy){const r=.22,e=.001;
+  if(dx){const fx=px+dx+Math.sign(dx)*r;
+    if(!solid(fx,py-r*.7)&&!solid(fx,py+r*.7))px+=dx;
+    else{const c=Math.floor(fx);px=dx>0?Math.max(px,c-r-e):Math.min(px,c+1+r+e)}}
+  if(dy){const fy=py+dy+Math.sign(dy)*r;
+    if(!solid(px-r*.7,fy)&&!solid(px+r*.7,fy))py+=dy;
+    else{const c=Math.floor(fy);py=dy>0?Math.max(py,c-r-e):Math.min(py,c+1+r+e)}}}
+function update(dt){
+  const busy=scan.on||door.open,run=keys.Shift?1.8:1,mv=busy?0:3*dt*run,tr=busy?0:2.6*dt*(keys.Shift?1.4:1);
+  if(keys.ArrowLeft)ang-=tr;if(keys.ArrowRight)ang+=tr;
+  if(headDelta){if(state=='play'&&!busy)ang+=headDelta;headDelta=0}
+  if(dragDX){if(!busy)ang+=dragDX*.007;dragDX=0}
+  if(busy&&exitWall){                     // stay put at the wall and turn to face the scanner beside the doors
+    const sc=wallPoint(SCAN_U),kk=Math.min(1,dt*5);
+    const ta=Math.atan2(sc[1]-py,sc[0]-px),d=Math.atan2(Math.sin(ta-ang),Math.cos(ta-ang));ang+=d*kk}
+  const dx=Math.cos(ang),dy=Math.sin(ang);
+  let f=(keys.ArrowUp||keys.w||keys.W?1:0)-(keys.ArrowDown||keys.s||keys.S?1:0);
+  let s=(keys['.']||keys.d||keys.D?1:0)-(keys[',']||keys.a||keys.A?1:0);
+  if(f){const kk=Math.exp(-dt*12);mapOX*=kk;mapOY*=kk;if(Math.abs(mapOX)+Math.abs(mapOY)<.15)mapOX=mapOY=0}   // walking forward/back recentres the map
+  if(phoneSpeed()&&!busy){const v=Math.max(-MOVE_MAX,Math.min(MOVE_MAX,phoneSpeed()*MOVE_GAIN)),ox=px,oy=py;tryMove(dx*v*dt,dy*v*dt);walk+=Math.hypot(px-ox,py-oy)*5}
+  if(f||s){const l=Math.hypot(f,s),ox=px,oy=py;tryMove((dx*f-dy*s)/l*mv,(dy*f+dx*s)/l*mv);walk+=Math.hypot(px-ox,py-oy)*5}
+  for(let i=sprites.length-1;i>=0;i--){const sp=sprites[i];
+    if(sp.t=='body'&&sp.badge&&Math.hypot(sp.x-px,sp.y-py)<.5){sp.badge=false;got++;score+=100;bag.push(sp.bi);flash=1;toast=1.4;toastMsg='ID BADGE +100';badgeT=badgeT>=0&&badgeT<3.35?Math.min(badgeT,.35):0;if(badgeCur!==sp.bi){badgeCur=sp.bi;badgeDarkLv=-1}}}
+  flash=Math.max(0,flash-dt*3);
+  // the card scanner by the exit door
+  // only when you're right up against the elevator wall (your collision limit is ~.22 squares from a wall)
+  const wf=exitWall?wallPoint(.5):null,wallD=wf?(wf[0]-px)*exitWall.dx+(wf[1]-py)*exitWall.dy:9;
+  const inGoal=(px|0)==goal[0]&&(py|0)==goal[1],atWall=inGoal&&wallD<.3;
+  if(!inGoal||wallD>.45)scan.locked=false;
+  if(atWall&&!scan.on&&!scan.locked&&!door.open){
+    if(bag.length){scan.on=true;scan.i=0;scan.t=0;scan.res=null;scan.blip=false;badgeT=-1}
+    else{scan.locked=true;toast=1.8;toastMsg='NO ID BADGE'}}
+  if(scan.on)runScan(dt);
+  if(door.denyT>0)door.denyT=Math.max(0,door.denyT-dt);
+  if(door.open){door.openT+=dt;if(door.openT>1.9&&state=='play')finishFloor()}}
+function finishFloor(){
+    const secs=(performance.now()-t0)/1000,bonus=Math.max(0,Math.round(1500-secs*10))+(total&&got==total?1000:0);
+    score+=bonus;state='done';ov.hidden=false;
+    ov.innerHTML=`<b>FLOOR ${floor} CLEARED</b><div>Time ${fmt(secs)} · ID badges ${got}/${total}<br>Bonus ${bonus}${total&&got==total?' (all badges!)':''}</div><div style="color:var(--accent)">Click or press Enter for floor ${floor+1}</div>`}
+
+// ---------- card scanner + sounds ----------
+const OPENERS=new Set([3,4]);          // only badge 4 and badge 5 open the door
+const S_RISE=.4,S_RES=S_RISE+1.0;      // per badge: rise to the scanner, wave ~1 s, then the verdict
+const SCAN_U=217/256,SCAN_Z=1-150/256;   // scanner position on the exit-wall texture (across, height)
+// world point on the exit wall's face at texture position u (0 = left edge as you face it)
+function wallPoint(u){const e=exitWall;return e.dx==1?[e.x,e.y+u]:e.dx==-1?[e.x+1,e.y+1-u]:e.dy==1?[e.x+1-u,e.y]:[e.x+u,e.y+1]}
+function scanStand(){const g=[goal[0]+.5-exitWall.dx*.27,goal[1]+.5-exitWall.dy*.27],m=wallPoint(.6);
+  return exitWall.dx?[g[0],m[1]]:[m[0],g[1]]}
+let bag=[],scan={on:false,i:0,t:0,res:null,blip:false,locked:false},door={open:false,denyT:0,openT:0},exitWall=null;
+function runScan(dt){
+  scan.t+=dt;const bi=bag[scan.i];
+  if(!scan.blip&&scan.t>=S_RES-.25){scan.blip=true;sfxBlip()}
+  if(scan.res==null&&scan.t>=S_RES){
+    if(OPENERS.has(bi)){scan.res='ok';door.open=true;door.openT=0;sfxAccept();toast=1.8;toastMsg='ACCESS GRANTED'}
+    else{scan.res='no';door.denyT=1.3;sfxDeny();toast=1.3;toastMsg='ACCESS DENIED'}}
+  if(scan.res=='ok'&&scan.t>=S_RES+.9)scan.on=false;
+  if(scan.res=='no'&&scan.t>=S_RES+1.5){scan.i++;scan.t=0;scan.res=null;scan.blip=false;
+    if(scan.i>=bag.length){scan.on=false;scan.locked=true;toast=2;toastMsg='NO VALID BADGE'}}}
+function sfxOut(v){const g=ac.createGain();g.gain.value=v;g.connect(ac.destination);return g}
+function sfxBlip(){if(!ac)return;const t=ac.currentTime,o=ac.createOscillator(),g=sfxOut(0);o.frequency.value=2300;
+  g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.06);o.connect(g);o.start(t);o.stop(t+.07)}
+// the "wrong card" noise: error chirps, three distorted buzzer blasts, a wobbling sad siren and crackling static
+function sfxDeny(){if(!ac)return;const t=ac.currentTime,out=sfxOut(.55);
+  for(let k=0;k<2;k++){const s=t+k*.09,o=ac.createOscillator(),g=ac.createGain();o.type='square';
+    o.frequency.setValueAtTime(1400,s);o.frequency.exponentialRampToValueAtTime(480,s+.07);
+    g.gain.setValueAtTime(.16,s);g.gain.exponentialRampToValueAtTime(.001,s+.08);o.connect(g);g.connect(out);o.start(s);o.stop(s+.09)}
+  const ws=ac.createWaveShaper(),cv=new Float32Array(1024);for(let i=0;i<1024;i++)cv[i]=Math.tanh((i/512-1)*6);ws.curve=cv;
+  const bp=ac.createBiquadFilter();bp.type='bandpass';bp.frequency.value=1000;bp.Q.value=.8;const bg=ac.createGain();bg.gain.value=0;
+  ws.connect(bp);bp.connect(bg);bg.connect(out);
+  for(const[f,ty]of[[138,'square'],[146,'square'],[69,'sawtooth']]){const o=ac.createOscillator();o.type=ty;o.frequency.value=f;o.connect(ws);o.start(t+.2);o.stop(t+1.05)}
+  for(let k=0;k<3;k++){const s=t+.2+k*.2,len=k==2?.34:.13;bg.gain.setValueAtTime(0,s);bg.gain.linearRampToValueAtTime(.5,s+.01);bg.gain.setValueAtTime(.5,s+len);bg.gain.linearRampToValueAtTime(0,s+len+.02)}
+  const sw=ac.createOscillator(),sg=ac.createGain(),lf=ac.createOscillator(),lg=ac.createGain(),lp=ac.createBiquadFilter();
+  sw.type='sawtooth';sw.frequency.setValueAtTime(640,t+.85);sw.frequency.exponentialRampToValueAtTime(65,t+1.7);
+  lf.frequency.value=11;lg.gain.value=32;lf.connect(lg);lg.connect(sw.frequency);lp.type='lowpass';lp.frequency.value=1900;
+  sg.gain.setValueAtTime(0,t+.85);sg.gain.linearRampToValueAtTime(.3,t+.9);sg.gain.exponentialRampToValueAtTime(.001,t+1.8);
+  sw.connect(lp);lp.connect(sg);sg.connect(out);sw.start(t+.85);sw.stop(t+1.85);lf.start(t+.85);lf.stop(t+1.85);
+  const len=ac.sampleRate*.55|0,nb=ac.createBuffer(1,len,ac.sampleRate),d=nb.getChannelData(0);
+  for(let i=0;i<len;i++)d[i]=(Math.random()<.07?Math.random()*2-1:0)*(1-i/len);
+  const n=ac.createBufferSource(),hp=ac.createBiquadFilter(),ng=ac.createGain();n.buffer=nb;hp.type='highpass';hp.frequency.value=2500;ng.gain.value=.55;
+  n.connect(hp);hp.connect(ng);ng.connect(out);n.start(t+.2)}
+// the right card: rising chime, elevator ding, doors rumbling open
+function sfxAccept(){if(!ac)return;const t=ac.currentTime,out=sfxOut(.5);
+  for(const[f,s,len,v]of[[988,0,.25,.2],[1319,.12,.35,.2],[1568,.32,1.6,.22]]){const o=ac.createOscillator(),o2=ac.createOscillator(),g=ac.createGain();
+    o.frequency.value=f;o2.type='triangle';o2.frequency.value=f*2.01;g.gain.setValueAtTime(0,t+s);g.gain.linearRampToValueAtTime(v,t+s+.01);
+    g.gain.exponentialRampToValueAtTime(.001,t+s+len);o.connect(g);o2.connect(g);g.connect(out);o.start(t+s);o2.start(t+s);o.stop(t+s+len);o2.stop(t+s+len)}
+  const len=ac.sampleRate*1.4|0,nb=ac.createBuffer(1,len,ac.sampleRate),d=nb.getChannelData(0);let b=0;
+  for(let i=0;i<len;i++){b=(b+.02*(Math.random()*2-1))/1.02;d[i]=b*4*Math.sin(Math.PI*i/len)}
+  const n=ac.createBufferSource(),lp=ac.createBiquadFilter(),g=ac.createGain();n.buffer=nb;lp.type='lowpass';lp.frequency.value=260;g.gain.value=.9;
+  n.connect(lp);lp.connect(g);g.connect(out);n.start(t+.45)}
+const fmt=s=>`${s/60|0}:${String(s%60|0).padStart(2,'0')}`;
+
+// ---------- render ----------
+let zb=new Float32Array(W),ceilRow=new Uint32Array(H),floorRow=new Uint32Array(H);
+// light level at distance d: 1 with lights on, falls off with distance when dark
+const lightAt=d=>1-dk*(1-(.08+.62/(1+d*d*.16)));
+const tint=(c,L)=>{const r=(c&255)*L*(1-dk*.18),g=((c>>8)&255)*L*(1-dk*.08),b=((c>>16)&255)*L;return pack(r|0,g|0,b|0)};
+function rows(){for(let y=0;y<H;y++){const d=F/(Math.abs(2*y-H)+1);ceilRow[y]=tint(CEIL,lightAt(d)*(1-dk*.25));floorRow[y]=tint(FLOOR,lightAt(d))}}
+function render(now){
+  if(dk>0)rows();
+  const exitTex=door.open?8:door.denyT>0&&(door.denyT*7|0)%2==0?7:6;
+  const fr=(now/380|0)%2,dX=Math.cos(ang),dY=Math.sin(ang),pX=-dY*.66,pY=dX*.66;
+  for(let x=0;x<W;x++){
+    const cam=2*x/W-1,rx=dX+pX*cam,ry=dY+pY*cam;
+    let mx=px|0,my=py|0;const ddx=Math.abs(1/rx),ddy=Math.abs(1/ry);
+    let sx,sy,sdx,sdy,side=0;
+    if(rx<0){sx=-1;sdx=(px-mx)*ddx}else{sx=1;sdx=(mx+1-px)*ddx}
+    if(ry<0){sy=-1;sdy=(py-my)*ddy}else{sy=1;sdy=(my+1-py)*ddy}
+    for(let k=0;k<200;k++){if(sdx<sdy){sdx+=ddx;mx+=sx;side=0}else{sdy+=ddy;my+=sy;side=1}if(map[my][mx])break}
+    seen[my*N+mx]=1;   // the map only shows walls that have actually been on screen
+    const perp=side==0?sdx-ddx:sdy-ddy;zb[x]=perp;
+    const mv=map[my][mx],TT=TEX[mv==6?exitTex:mv][fr],lh=F/perp,top=(H-lh)/2,tex=TT[side];
+    let wx=side==0?py+perp*ry:px+perp*rx;wx-=Math.floor(wx);
+    let tx=wx*TW|0;if((side==0&&rx<0)||(side==1&&ry>0))tx=TW-1-tx;
+    const y0=Math.max(0,Math.ceil(top)),y1=Math.min(H,top+lh);
+    if(dk<=0){
+      for(let y=0;y<y0;y++)buf[y*W+x]=CEIL;
+      for(let y=y0;y<y1;y++)buf[y*W+x]=tex[(((y-top)*TW/lh)&(TW-1))*TW+tx];
+      for(let y=Math.max(y0,Math.ceil(y1));y<H;y++)buf[y*W+x]=FLOOR}
+    else{
+      const em=TT[2],L=lightAt(perp),kr=L*(1-dk*.18)*256|0,kg=L*(1-dk*.08)*256|0,kb=L*256|0;
+      for(let y=0;y<y0;y++)buf[y*W+x]=ceilRow[y];
+      for(let y=y0;y<y1;y++){const i=(((y-top)*TW/lh)&(TW-1))*TW+tx,c=tex[i],e=em[i];
+        buf[y*W+x]=(0xff000000|((((c>>16)&255)*(e>kb?e:kb)>>8)<<16)|((((c>>8)&255)*(e>kg?e:kg)>>8)<<8)|((c&255)*(e>kr?e:kr)>>8))>>>0}
+      for(let y=Math.max(y0,Math.ceil(y1));y<H;y++)buf[y*W+x]=floorRow[y]}}
+  // sprites
+  const inv=1/(pX*dY-dX*pY);
+  const list=sprites.map(s=>{const sx=s.x-px,sy=s.y-py;return{s,tx:inv*(dY*sx-dX*sy),ty:inv*(-pY*sx+pX*sy)}}).filter(o=>o.ty>.1).sort((a,b)=>b.ty-a.ty);
+  for(const o of list){
+    const tex=SPR[o.s.t];if(!tex)continue;const ts=SPRS[o.s.t],tm1=ts-1,scx=W/2*(1+o.tx/o.ty),sz=F/o.ty,em=SPRE[o.s.t],top=(H-sz)/2,k=lightAt(o.ty)*256|0;
+    const x0=Math.max(0,Math.ceil(scx-sz/2)),x1=Math.min(W,scx+sz/2);
+    for(let x=x0;x<x1;x++){if(o.ty>=zb[x])continue;const tx=Math.min(tm1,((x-(scx-sz/2))*ts/sz)|0);
+      for(let y=Math.max(0,Math.ceil(top)),ye=Math.min(H,top+sz);y<ye;y++){const i=(((y-top)*ts/sz)&tm1)*ts+tx,c=tex[i];if(c){if(dk>0){const m=Math.max(em[i],k);buf[y*W+x]=(0xff000000|((((c>>16)&255)*m>>8)<<16)|((((c>>8)&255)*m>>8)<<8)|((c&255)*m>>8))>>>0}else buf[y*W+x]=c}}}}
+  drawScreens(dX,dY,pX,pY);
+  ctx.putImageData(img,0,0);
+  if(flash>0){ctx.fillStyle=`rgba(255,230,60,${flash*.35})`;ctx.fillRect(0,0,W,H)}
+  drawBadge();drawPhone();
+  if(toast>0){ctx.globalAlpha=Math.min(1,toast*2);ctx.font='bold 18px monospace';ctx.textAlign='center';const tm=toastMsg||(darkOn?'LIGHTS LOW':'LIGHTS ON');ctx.fillStyle='#000';ctx.fillText(tm,W/2+2,30);ctx.fillStyle=toastMsg?'#ebd72d':darkOn?'#9fb3ff':'#ebd72d';ctx.fillText(tm,W/2,28);ctx.globalAlpha=1;ctx.textAlign='start'}}
+// ---------- forearm + hand holding a phone; the phone screen shows a heading-up map ----------
+function col(r,g,b,L){return`rgb(${r*L|0},${g*L|0},${b*L|0})`}
+function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+// the hand-held device (photo) with the map on its CRT screen
+const devImg=new Image(),devGlow=new Image();devImg.src='device.png';devGlow.src='device_glow.png';
+const DEV={w:267,h:348,sx:53,sy:75,sw:106,sh:92,r:6,      // bounding box of the screen inside device.png
+  q:[[54,78],[159,75],[154,167],[53,163]]};                  // the glass's real corners (TL,TR,BR,BL): slightly tilted
+const compCv=document.createElement('canvas'),compCtx=compCv.getContext('2d');
+// draw an image into a 4-corner shape (small affine-mapped triangles approximate the tilt/perspective)
+function warpQuad(img,iw,ih,Q,n){
+  const P=(u,v)=>{const tx=Q[0][0]+(Q[1][0]-Q[0][0])*u,ty=Q[0][1]+(Q[1][1]-Q[0][1])*u,bx=Q[3][0]+(Q[2][0]-Q[3][0])*u,by=Q[3][1]+(Q[2][1]-Q[3][1])*u;return[tx+(bx-tx)*v,ty+(by-ty)*v]};
+  const tri=(s0,s1,s2,d0,d1,d2)=>{
+    const du1=s1[0]-s0[0],dv1=s1[1]-s0[1],du2=s2[0]-s0[0],dv2=s2[1]-s0[1],den=du1*dv2-du2*dv1;if(!den)return;
+    const a=((d1[0]-d0[0])*dv2-(d2[0]-d0[0])*dv1)/den,b=((d1[1]-d0[1])*dv2-(d2[1]-d0[1])*dv1)/den,
+          c=(du1*(d2[0]-d0[0])-du2*(d1[0]-d0[0]))/den,d=(du1*(d2[1]-d0[1])-du2*(d1[1]-d0[1]))/den;
+    const cx=(d0[0]+d1[0]+d2[0])/3,cy=(d0[1]+d1[1]+d2[1])/3,g=p=>[p[0]+(p[0]-cx)*.06,p[1]+(p[1]-cy)*.06];   // tiny overlap hides seams
+    const e0=g(d0),e1=g(d1),e2=g(d2);
+    ctx.save();ctx.beginPath();ctx.moveTo(e0[0],e0[1]);ctx.lineTo(e1[0],e1[1]);ctx.lineTo(e2[0],e2[1]);ctx.closePath();ctx.clip();
+    ctx.transform(a,b,c,d,d0[0]-a*s0[0]-c*s0[1],d0[1]-b*s0[0]-d*s0[1]);ctx.drawImage(img,0,0);ctx.restore()};
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+    const u0=i/n,u1=(i+1)/n,v0=j/n,v1=(j+1)/n,S=(u,v)=>[u*iw,v*ih];
+    tri(S(u0,v0),S(u1,v0),S(u1,v1),P(u0,v0),P(u1,v0),P(u1,v1));tri(S(u0,v0),S(u1,v1),S(u0,v1),P(u0,v0),P(u1,v1),P(u0,v1))}}
+function quadPath(Q,r){const m=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2],s=m(Q[0],Q[1]);ctx.beginPath();ctx.moveTo(s[0],s[1]);
+  for(let i=1;i<=4;i++){const a=Q[i%4],b=Q[(i+1)%4];ctx.arcTo(a[0],a[1],b[0],b[1],r)}ctx.closePath()}
+const devDark=document.createElement('canvas');let devDarkLv=-1;
+const mapCv=document.createElement('canvas'),mapCtx=mapCv.getContext('2d'),glowA=document.createElement('canvas'),glowB=document.createElement('canvas');
+function deviceArt(){const lv=Math.round(dk*24);if(lv==0)return devImg;
+  if(lv!=devDarkLv&&devGlow.complete){devDarkLv=lv;devDark.width=DEV.w;devDark.height=DEV.h;const g=devDark.getContext('2d');
+    g.clearRect(0,0,DEV.w,DEV.h);g.drawImage(devImg,0,0,DEV.w,DEV.h);g.globalCompositeOperation='source-atop';
+    g.fillStyle=`rgba(4,6,12,${lv/24*.66})`;g.fillRect(0,0,DEV.w,DEV.h);g.globalCompositeOperation='source-over';g.drawImage(devGlow,0,0,DEV.w,DEV.h)}
+  return devDark}
+// hand holding the ID badge: rises from the bottom when you take a badge, stays ~3 s, then lowers
+const badgeImgs=[1,2,3,4,5].map(n=>{const im=new Image();im.src='badge'+n+'.png';return im});let badgeCur=0;const BADGE={w:340,h:331};let badgeT=-1;
+const badgeDark=document.createElement('canvas');let badgeDarkLv=-1;
+function badgeArt(){const badgeImg=badgeImgs[badgeCur],lv=Math.round(dk*24);if(lv==0)return badgeImg;
+  if(lv!=badgeDarkLv){badgeDarkLv=lv;badgeDark.width=BADGE.w;badgeDark.height=BADGE.h;const g=badgeDark.getContext('2d');
+    g.clearRect(0,0,BADGE.w,BADGE.h);g.drawImage(badgeImg,0,0);g.globalCompositeOperation='source-atop';
+    g.fillStyle=`rgba(4,6,12,${lv/24*.5})`;g.fillRect(0,0,BADGE.w,BADGE.h);g.globalCompositeOperation='source-over'}
+  return badgeDark}
+function drawBadge(){
+  const k=Math.min(.88*H/BADGE.h,.7*W/BADGE.w),dw=BADGE.w*k,dh=BADGE.h*k,bob=Math.abs(Math.sin(walk))*-4,X0=-dw*(H>W?.42:.18);
+  if(scan.on){                                    // trying a badge at the scanner: rise, move to the scanner, wave, lower
+    const bi=bag[scan.i];if(badgeCur!==bi){badgeCur=bi;badgeDarkLv=-1}
+    const im=badgeImgs[badgeCur];if(!im.complete||!im.naturalWidth)return;
+    const t=scan.t,end=scan.res=='ok'?S_RES+.9:S_RES+1.5,e=t<S_RISE?1-(1-t/S_RISE)**3:t<end-.35?1:Math.max(0,1-((t-end+.35)/.35)**2);
+    const sc=wallPoint(SCAN_U),rx=sc[0]-px,ry=sc[1]-py,cx=Math.cos(ang),cy=Math.sin(ang),fw=rx*cx+ry*cy,sd=-rx*cy+ry*cx;   // scanner on screen
+    const scrX=fw>.05?W/2*(1+sd/(fw*.66)):W*.62,scrY=fw>.05?H/2-(SCAN_Z-EYE)*F/fw:H*.55,toward=Math.min(1,t/S_RISE),XS=Math.max(-dw*.3,Math.min(W-dw*.7,scrX-dw*.76)),wave=t>S_RISE&&t<S_RES?Math.sin((t-S_RISE)*13)*W*.035:0;
+    const away=t>S_RES?Math.min(1,(t-S_RES)/.22):0;   // after the verdict, pull the badge back so the scanner shows
+    const X=X0+(XS-X0)*toward+wave-away*dw*.55,up=Math.max(H-dh,Math.min(H-dh*.62,scrY-dh*.42)),down=H+4,Y=down+(up-down)*e;   // as close to the scanner's height as it can go without the bottom of the hand showing
+    ctx.drawImage(badgeArt(),X,Y,dw,dh);return}
+  const badgeImg=badgeImgs[badgeCur];if(badgeT<0||!badgeImg.complete||!badgeImg.naturalWidth)return;
+  const UP=.35,HOLD=3,t=badgeT,e=t<UP?1-(1-t/UP)**3:t<UP+HOLD?1:Math.max(0,1-((t-UP-HOLD)/UP)**2);
+  const up=H-dh*.97,down=H+4,Y=down+(up-down)*e+bob;
+  ctx.drawImage(badgeArt(),X0,Y,dw,dh)}
+function drawPhone(){
+  if(phoneK<=.01||!devImg.complete||!devImg.naturalWidth)return;
+  const e=1-(1-phoneK)**3,k=Math.min(.74*H/DEV.h,.52*W/DEV.w),dw=DEV.w*k,dh=DEV.h*k;
+  const bob=Math.abs(Math.sin(walk))*-5,sway=Math.sin(walk*.5)*4;
+  const X=W-dw-W*.02+sway,up=H-dh*.95,down=H+8,Y=down+(up-down)*e+bob;
+  ctx.drawImage(deviceArt(),X,Y,dw,dh);
+  const sx=X+DEV.sx*k,sy=Y+DEV.sy*k,sw=DEV.sw*k,sh=DEV.sh*k;
+  phoneM=new DOMMatrix();phoneScr={x:sx,y:sy,w:sw,h:sh};
+  // map only, drawn off-screen, then composited with a soft glow (cheap blur: downscale + upscale)
+  const mw=Math.ceil(sw),mh=Math.ceil(sh);if(mapCv.width!=mw||mapCv.height!=mh){mapCv.width=mw;mapCv.height=mh}
+  const m=mapCtx;m.setTransform(1,0,0,1,0,0);m.clearRect(0,0,mw,mh);
+  {
+  const cs=MAPCS,ox=mw/2,oy=mh/2+3,mcx=px+mapOX,mcy=py+mapOY;
+  m.save();m.translate(ox,oy);m.rotate(-ang-Math.PI/2);m.scale(cs,cs);m.translate(-mcx,-mcy);
+  const R=Math.ceil(Math.hypot(sw,sh)/2/cs)+2,X0=Math.max(0,(mcx|0)-R),X1=Math.min(N-1,(mcx|0)+R),Y0=Math.max(0,(mcy|0)-R),Y1=Math.min(N-1,(mcy|0)+R);
+  const sWall=(x,y)=>x>=0&&y>=0&&x<N&&y<N&&map[y][x]&&seen[y*N+x];   // a seen wall
+  // corner fill: an unseen wall square shows once seen walls touch it on a horizontal AND a vertical side
+  const shown=(x,y)=>seen[y*N+x]||(sWall(x-1,y)||sWall(x+1,y))&&(sWall(x,y-1)||sWall(x,y+1));
+  for(let y=Y0;y<=Y1;y++)for(let x=X0;x<=X1;x++){const v=map[y][x];if(!v||!shown(x,y))continue;m.fillStyle=v==6?'#4dff8a':'#62c4e6';m.fillRect(x-.01,y-.01,1.02,1.02)}   // walls + exit only
+  m.restore();
+  {const t=-ang-Math.PI/2,c=Math.cos(t),sn=Math.sin(t),ax=ox+(c*-mapOX-sn*-mapOY)*cs,ay=oy+(sn*-mapOX+c*-mapOY)*cs;   // you
+   m.fillStyle='#fff';m.beginPath();m.moveTo(ax,ay-3);m.lineTo(ax+2.2,ay+2.2);m.lineTo(ax,ay+1);m.lineTo(ax-2.2,ay+2.2);m.closePath();m.fill()}
+  }
+  for(const[g,f]of[[glowA,4],[glowB,2]]){const gw=Math.max(1,mw/f|0),gh=Math.max(1,mh/f|0);if(g.width!=gw||g.height!=gh){g.width=gw;g.height=gh}
+    const gc=g.getContext('2d');gc.imageSmoothingEnabled=true;gc.clearRect(0,0,gw,gh);gc.drawImage(mapCv,0,0,gw,gh)}
+  // compose screen image (map + glow), then fit it to the tilted glass
+  if(compCv.width!=mw||compCv.height!=mh){compCv.width=mw;compCv.height=mh}
+  const cc=compCtx;cc.globalCompositeOperation='source-over';cc.globalAlpha=1;cc.fillStyle='#04080b';cc.fillRect(0,0,mw,mh);
+  cc.imageSmoothingEnabled=true;cc.drawImage(mapCv,0,0);cc.globalCompositeOperation='lighter';
+  cc.globalAlpha=.45;cc.drawImage(glowA,0,0,mw,mh);cc.globalAlpha=.25;cc.drawImage(glowB,0,0,mw,mh);
+  cc.globalAlpha=1;cc.globalCompositeOperation='source-over';
+  const Q=DEV.q.map(p=>[X+p[0]*k,Y+p[1]*k]);
+  ctx.save();quadPath(Q,DEV.r*k);ctx.clip();ctx.imageSmoothingEnabled=true;warpQuad(compCv,mw,mh,Q,4);ctx.restore()}
+function drawMap(){
+  const s=Math.max(3,Math.floor(220/N)),o=8;
+  ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(o-2,o-2,N*s+4,N*s+4);
+  const col={1:'#7a4fb8',2:'#4f86c9',3:'#3e5a6e',4:'#6a7a9a',5:'#3a4f80',6:'#3ae070'};
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){if(!seen[y*N+x])continue;const v=map[y][x];
+    ctx.fillStyle=v?col[v]:'#23262e';ctx.fillRect(o+x*s,o+y*s,s,s)}
+  ctx.fillStyle='#ffffff';for(const sc of screens)if(seen[(sc.y|0)*N+(sc.x|0)]){const a=s*.8,b=Math.max(2,s*.3);ctx.fillRect(o+sc.x*s-(sc.nx?b:a)/2,o+sc.y*s-(sc.nx?a:b)/2,sc.nx?b:a,sc.nx?a:b)}
+  ctx.fillStyle='#c98cff';for(const sp of sprites)if(sp.t=='body'&&sp.badge&&seen[(sp.y|0)*N+(sp.x|0)])ctx.fillRect(o+(sp.x|0)*s+s/4,o+(sp.y|0)*s+s/4,s/2,s/2);
+  ctx.fillStyle='#fff';ctx.fillRect(o+px*s-2.5,o+py*s-2.5,5,5);ctx.lineWidth=2;
+  ctx.strokeStyle='#fff';ctx.beginPath();ctx.moveTo(o+px*s,o+py*s);ctx.lineTo(o+(px+Math.cos(ang)*1.6)*s,o+(py+Math.sin(ang)*1.6)*s);ctx.stroke()}
+
+// ---------- HUD + loop ----------
+const hud={f:document.getElementById('hFloor'),s:document.getElementById('hScore'),d:document.getElementById('hDrv'),t:document.getElementById('hTime'),h:document.getElementById('hDir')};
+const set=(el,v)=>{if(el.textContent!==v)el.textContent=v};
+const DIRS=['E','SE','S','SW','W','NW','N','NE'];
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(state=='play'&&!edOpen)update(dt);
+  if(badgeT>=0){badgeT+=dt;if(badgeT>3.7)badgeT=-1}
+  grabVideo();updateAudio();
+  phoneK=Math.max(0,Math.min(1,phoneK+(showMap&&state=='play'&&!scan.on&&!door.open?1:-1)*dt*4));
+  dk=darkOn?Math.min(1,dk+dt*1.6):Math.max(0,dk-dt*1.6);toast=Math.max(0,toast-dt);
+  if(ready&&!edOpen)render(now);
+  set(hud.f,String(floor));set(hud.s,String(score));set(hud.d,`${got}/${total}`);
+  if(state=='play')set(hud.t,fmt((now-t0)/1000));
+  const a=((ang%(2*Math.PI))+2*Math.PI)%(2*Math.PI);set(hud.h,DIRS[Math.round(a/(Math.PI/4))%8]);
+  requestAnimationFrame(loop)}
+
+// ======================= designed floors + floor editor =======================
+// Floor format (also the share code): {n, c:"n*n chars: 0 corridor, 1-5 wall photo, D elevator door",
+//   door:{x,y,dx,dy} (dx,dy: from the square in front of the door into the door), start:{x,y,d} (d 0=E 1=S 2=W 3=N),
+//   people:[[x,y,badge 1-5]], screens:[[x,y,v]] (v 0: screen faces along E-W, 1: along N-S), lamps:[[x,y]]}
+const FLKEY='eidola.floors.v1',USEKEY='eidola.useMine';
+let myFloors=[],bakedFloors=[],useMine=true,edOpen=false;
+try{const a=JSON.parse(localStorage.getItem(FLKEY)||'[]');if(Array.isArray(a))myFloors=a.filter(validFloor)}catch(e){}
+try{useMine=localStorage.getItem(USEKEY)!=='0'}catch(e){}
+fetch('floors.json').then(r=>r.ok?r.json():[]).then(a=>{if(Array.isArray(a))bakedFloors=a.filter(validFloor);floorsInfo()}).catch(()=>{});
+function saveFloors(){try{localStorage.setItem(FLKEY,JSON.stringify(myFloors))}catch(e){}}
+function saveUse(){try{localStorage.setItem(USEKEY,useMine?'1':'0')}catch(e){}}
+function validFloor(f){return f&&Number.isInteger(f.n)&&f.n>=5&&f.n<=61&&typeof f.c=='string'&&f.c.length==f.n*f.n&&/^[0-5D]*$/.test(f.c)}
+// Built-in floors: always played first, for everyone (floor 1 = the user's designed level)
+const BUILTIN_FLOORS=[{"n":45,"c":"444444444444444444444444411111111111111111111400000000000001010004000400000000000000000001444444444444000000000000400000000000000000001100000000004000000000040444444400000000000001100000000004000000004440000000400000000000001100020000004444D44444244444440400000000000001100020000004444444444040000000400000000000001104422440000044000000040444444400000000000001100002000000004044444040400000400000000000001100002200000004040004000400000400000000000001100000220000004040044444400000400000000000001100000022000004040043030301110444000000000001100000002000004044440000001010004000000000001100000000200004040040033303030404000000000001100000000200044040043033301110404000000000001100000000000404040040000300000404000000000001100000000000004040424404444444424000000000001100000000000004040404000004000200000000000001100000000000004040400000004044400000000000001100000000000004040444440004042400000000000001100000005555554045555554404040400000000000001100000005000000000000052000000400000000000001100000005000000000000024444440400000000000001100000005000000000000000000000400000000000001100000005000111111111154444440400000000000001100000005000000000000020000040400000000000001100000005000111111111150000040400000000000001100000005000000000000050000040400000000000001100000005000000000000050000040400000000000001100000005000000000000050000040400000000000001100000445555554045555550000040400000000000001144444400040004040000000000042400000000000001120040004040404042200000000000000000000000001144040444040404040400000000000000000000000001104040400000404040400000000000000000000000001104040444444404040400000000000000000000000001104040400000400000400000000000000000000000001104040404440400000400000000000000000000000001104040404440444444400000000000000000000000001104000004010111111100000000000000000000000001104444444010000000100000000000000000000000001100000000010505050100000000000000000000000001100000000010000000100000000000000000000000001100000000011111111100000000000000000000000001111111111111111111111111111111111111111111111","door":{"x":15,"y":5,"dx":0,"dy":1},"start":{"x":1,"y":1,"d":0},"people":[[15,25,1],[27,9,3],[28,17,4],[18,3,2],[15,41,5]],"screens":[[15,1,1],[9,22,0],[21,22,0],[9,28,0],[21,28,0],[14,21,1],[16,21,1],[14,29,1],[16,29,1]],"lamps":[[1,1],[5,1],[9,1],[13,1],[17,1],[21,1],[25,1],[29,1],[33,1],[37,1],[41,1],[1,5],[5,5],[9,5],[29,5],[33,5],[37,5],[41,5],[1,9],[9,9],[13,9],[17,9],[21,9],[25,9],[29,9],[33,9],[37,9],[41,9],[1,13],[5,13],[13,13],[17,13],[21,13],[25,13],[33,13],[37,13],[41,13],[1,17],[5,17],[9,17],[13,17],[17,17],[21,17],[25,17],[33,17],[37,17],[41,17],[1,21],[5,21],[9,21],[13,21],[17,21],[21,21],[25,21],[29,21],[33,21],[37,21],[41,21],[1,25],[5,25],[9,25],[13,25],[17,25],[21,25],[25,25],[29,25],[33,25],[37,25],[41,25],[1,29],[5,29],[9,29],[13,29],[21,29],[25,29],[29,29],[33,29],[37,29],[41,29],[5,33],[9,33],[13,33],[17,33],[21,33],[25,33],[29,33],[33,33],[37,33],[41,33],[1,37],[5,37],[13,37],[17,37],[21,37],[25,37],[29,37],[33,37],[37,37],[41,37],[1,41],[5,41],[9,41],[13,41],[17,41],[21,41],[25,41],[29,41],[33,41],[37,41],[41,41]]}];
+const planList=()=>{const b=new Set(BUILTIN_FLOORS.map(f=>f.c));return(myFloors.length?myFloors:bakedFloors).filter(f=>!b.has(f.c))};   // your designed floors, minus any built-in copies
+const playList=()=>BUILTIN_FLOORS.concat(useMine?planList():[]);
+function floorPlan(fl){return playList()[fl-1]||null}
+function floorsInfo(){const el=document.getElementById('floorsInfo');if(!el)return;const n=planList().length;
+  el.innerHTML=n?(useMine?`After floor 1, plays your ${n} other designed floor${n>1?'s':''}, then random ones. <button id="useRandom" type="button">Skip my floors</button>`
+    :`After floor 1, random floors only. <button id="useRandom" type="button">Play my ${n} designed floor${n>1?'s':''}</button>`):''}
+// load a designed floor into the game (returns false if it can't be played)
+function loadFloor(f){
+  if(!validFloor(f)||!f.door||!f.start)return false;
+  const n=f.n,dr=f.door;
+  N=n;map=Array.from({length:n},(_,y)=>Uint8Array.from({length:n},(_,x)=>{const ch=f.c[y*n+x],b=x==0||y==0||x==n-1||y==n-1;
+    return ch=='D'?6:ch=='0'?(b?1:0):+ch}));
+  if(map[dr.y]?.[dr.x]!==6)return false;
+  goal=[dr.x-dr.dx,dr.y-dr.dy];if(map[goal[1]]?.[goal[0]]!==0)return false;
+  exitWall={x:dr.x,y:dr.y,dx:dr.dx,dy:dr.dy};
+  bag=[];scan={on:false,i:0,t:0,res:null,blip:false,locked:false};door={open:false,denyT:0,openT:0};
+  sprites=(f.lamps||[]).filter(([x,y])=>map[y]?.[x]===0).map(([x,y])=>({x:x+.5,y:y+.5,t:'lamp'}));
+  const ppl=(f.people||[]).filter(([x,y,b])=>map[y]?.[x]===0&&b>=1&&b<=5).slice(0,5);
+  for(const[x,y,b]of ppl)sprites.push({x:x+.5,y:y+.5,t:'body',badge:true,bi:b-1});
+  total=ppl.length;got=0;
+  screens=(f.screens||[]).filter(([x,y])=>map[y]?.[x]===0).map(([x,y,v])=>({x:x+.5,y:y+.5,nx:v?0:1,ny:v?1:0}));
+  seen=new Uint8Array(N*N);mapOX=mapOY=0;badgeT=-1;
+  px=f.start.x+.5;py=f.start.y+.5;ang=(f.start.d||0)*Math.PI/2;t0=performance.now();
+  if(map[f.start.y]?.[f.start.x]!==0)return false;
+  return true}
+
+// ---------- editor ----------
+const edEl=document.getElementById('ed'),edCv=document.getElementById('edCv'),eg=edCv.getContext('2d'),edWrap=document.getElementById('edWrap');
+const edTools=[['pan','✋','Scroll'],['floor','','Corridor'],['w1','','Wall 1'],['w2','','Wall 2'],['w3','','Wall 3'],['w4','','Wall 4'],['w5','','Wall 5'],
+  ['door','','Elevator'],['start','➤','Start'],['person','●','Person'],['screen','▭','Screen'],['lamp','✺','Lamp'],['erase','✕','Remove']];
+const edHints={pan:'Drag to scroll around a big floor.',floor:'Tap or drag to open up corridor. The outer edge always stays wall.',
+  w:'Tap or drag to build walls with this photo.',door:'Tap a wall next to a corridor to put the elevator door (and its card scanner) there. Tap it again to turn it to face another corridor.',
+  start:'Tap a corridor square to start there. Tap again to turn the starting direction.',
+  person:'Tap a corridor square to lay a person there with the next free ID badge. Tap them again to switch badge (after 5 they are removed). Badges 4 and 5 (gold ring) open the door.',
+  screen:'Tap a corridor square to hang a ceiling screen. Tap again to turn it, a third time to remove it.',lamp:'Tap a corridor square to add or remove a ceiling lamp.',
+  erase:'Tap a square to remove the door, start, person, screen or lamp on it.'};
+let ed={floors:[],cur:0,tool:'w1',zoom:1,painting:false,last:-1,tapCount:new Map()};
+const D4=[[1,0],[0,1],[-1,0],[0,-1]];
+const isB=(f,x,y)=>x==0||y==0||x==f.n-1||y==f.n-1;
+const cell=(f,x,y)=>f.cells[y*f.n+x];
+const isOpen=(f,x,y)=>x>=0&&y>=0&&x<f.n&&y<f.n&&f.cells[y*f.n+x]=='0';
+function toEdit(o){return{n:o.n,cells:o.c.split(''),door:o.door?{...o.door}:null,start:o.start?{...o.start}:null,
+  people:(o.people||[]).map(a=>a.slice()),screens:(o.screens||[]).map(a=>a.slice()),lamps:(o.lamps||[]).map(a=>a.slice())}}
+function toStore(f){return{n:f.n,c:f.cells.join(''),door:f.door,start:f.start,people:f.people,screens:f.screens,lamps:f.lamps}}
+function edGen(n,maze){
+  const m=Array.from({length:n},()=>Array(n).fill(1));
+  if(maze){const st=[[1,1]];m[1][1]=0;
+    while(st.length){const[cx,cy]=st[st.length-1];const nb=[[2,0],[-2,0],[0,2],[0,-2]].filter(([dx,dy])=>{const nx=cx+dx,ny=cy+dy;return nx>0&&ny>0&&nx<n-1&&ny<n-1&&m[ny][nx]});
+      if(!nb.length){st.pop();continue}const[dx,dy]=nb[Math.random()*nb.length|0];m[cy+dy/2][cx+dx/2]=0;m[cy+dy][cx+dx]=0;st.push([cx+dx,cy+dy])}
+    for(let y=1;y<n-1;y++)for(let x=1;x<n-1;x++)if(m[y][x]&&(x+y)%2&&Math.random()<.08)m[y][x]=0}
+  else for(let y=1;y<n-1;y++)for(let x=1;x<n-1;x++)m[y][x]=0;
+  const f={n,cells:m.flat().map(v=>v?(maze?String(1+(Math.random()*5|0)):'1'):'0'),door:null,start:null,people:[],screens:[],lamps:[]};
+  f.start={x:1,y:1,d:isOpen(f,2,1)?0:1};
+  for(let y=1;y<n-1;y++)for(let x=1;x<n-1;x++)if(isOpen(f,x,y)&&x%4==1&&y%4==1)f.lamps.push([x,y]);
+  if(maze){
+    const dist=new Int16Array(n*n).fill(-1),q=[[1,1]];dist[n+1]=0;let far=[1,1];
+    while(q.length){const[x,y]=q.shift();far=[x,y];for(const[dx,dy]of D4){const nx=x+dx,ny=y+dy;if(isOpen(f,nx,ny)&&dist[ny*n+nx]<0){dist[ny*n+nx]=0;q.push([nx,ny])}}}
+    const od=D4.find(([dx,dy])=>isOpen(f,far[0]+dx,far[1]+dy));let ex=od&&!isOpen(f,far[0]-od[0],far[1]-od[1])?[-od[0],-od[1]]:D4.find(([dx,dy])=>!isOpen(f,far[0]+dx,far[1]+dy));
+    const dx=far[0]+ex[0],dy=far[1]+ex[1];f.cells[dy*n+dx]='D';f.door={x:dx,y:dy,dx:ex[0],dy:ex[1]};
+    const open=[];for(let y=1;y<n-1;y++)for(let x=1;x<n-1;x++)if(isOpen(f,x,y)&&(x>2||y>2)&&!(x==far[0]&&y==far[1]))open.push([x,y]);
+    const order=[1,2,3,4,5].sort(()=>Math.random()-.5);
+    for(let i=0;i<5&&open.length;i++){const k=Math.random()*open.length|0,[x,y]=open.splice(k,1)[0];f.people.push([x,y,order[i]])}}
+  return f}
+function edCur(){return ed.floors[ed.cur]}
+function edSave(){myFloors=ed.floors.map(toStore);saveFloors();floorsInfo()}
+function openEditor(){
+  edOpen=true;state='title';document.querySelector('.wrap').hidden=true;edEl.hidden=false;
+  ed.floors=myFloors.length?myFloors.map(toEdit):[edGen(23,true)];if(!myFloors.length)edSave();
+  ed.cur=Math.min(ed.cur,ed.floors.length-1);edUI();scrollTo(0,0)}
+function closeEditor(){edOpen=false;edEl.hidden=true;document.querySelector('.wrap').hidden=false;
+  ov.innerHTML=OV_HOME;ov.hidden=false;if(ready)ov.querySelector('.go').textContent=matchMedia('(pointer:coarse)').matches?'Tap to start':'Click or press Enter';
+  floorsInfo();requestAnimationFrame(layout)}
+function edUI(){
+  const sel=document.getElementById('edFloor');sel.innerHTML=ed.floors.map((_,i)=>`<option value="${i}">${i+1}</option>`).join('');sel.value=ed.cur;
+  const sz=document.getElementById('edSize');if(!sz.options.length)sz.innerHTML=Array.from({length:20},(_,i)=>7+i*2).map(v=>`<option value="${v}">${v} × ${v} (${v*12} ft)</option>`).join('');
+  sz.value=edCur().n;
+  const tb=document.getElementById('edTools');
+  tb.innerHTML=edTools.map(([id,ic,l])=>`<button type="button" data-tool="${id}" aria-pressed="${ed.tool==id}">${ic?`<span class="ic">${ic}</span>`:'<canvas width="30" height="30"></canvas>'}${l}</button>`).join('');
+  for(const b of tb.querySelectorAll('button')){const id=b.dataset.tool,c=b.querySelector('canvas');
+    if(c){const g=c.getContext('2d');const tile=id=='floor'?null:id=='door'?6:+id[1];
+      if(tile&&atlas.complete&&atlas.naturalWidth)g.drawImage(atlas,0,(tile-1)*2*256,256,256,0,0,30,30);else{g.fillStyle='#15181f';g.fillRect(0,0,30,30);g.strokeStyle='#3a4152';g.strokeRect(.5,.5,29,29)}}
+    b.onclick=()=>{ed.tool=id;for(const o of tb.querySelectorAll('button'))o.setAttribute('aria-pressed',o===b);edHint();edCv.style.touchAction=id=='pan'?'auto':'none'}}
+  edCv.style.touchAction=ed.tool=='pan'?'auto':'none';edHint();edDraw();edCheck()}
+function edHint(){document.getElementById('edHint').textContent=edHints[ed.tool[0]=='w'&&ed.tool.length==2?'w':ed.tool]}
+function edCellSize(){const f=edCur(),base=Math.min(edWrap.clientWidth||600,760)-4;return Math.max(6,Math.floor(base/f.n*ed.zoom))}
+function edDraw(){
+  const f=edCur(),n=f.n,c=edCellSize(),dpr=Math.min(2,devicePixelRatio||1);
+  edCv.width=n*c*dpr;edCv.height=n*c*dpr;edCv.style.width=n*c+'px';edCv.style.height=n*c+'px';
+  const g=eg;g.setTransform(dpr,0,0,dpr,0,0);g.imageSmoothingEnabled=true;
+  const at=atlas.complete&&atlas.naturalWidth;
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){const ch=f.cells[y*n+x],X=x*c,Y=y*c;
+    if(ch=='0'){g.fillStyle='#161a22';g.fillRect(X,Y,c,c);g.strokeStyle='#232837';g.lineWidth=1;g.strokeRect(X+.5,Y+.5,c-1,c-1)}
+    else{const t=ch=='D'?6:+ch;if(at)g.drawImage(atlas,0,(t-1)*2*256,256,256,X,Y,c,c);else{g.fillStyle=['#556','#467','#455','#565','#546','#3a4'][t-1];g.fillRect(X,Y,c,c)}}}
+  if(f.door){const{x,y,dx,dy}=f.door,X=x*c,Y=y*c;g.strokeStyle='#4dff8a';g.lineWidth=Math.max(2,c*.1);g.strokeRect(X+1,Y+1,c-2,c-2);
+    const cx=X+c/2-dx*c*.38,cy=Y+c/2-dy*c*.38;g.fillStyle='#4dff8a';g.beginPath();g.moveTo(cx-dx*c*.2,cy-dy*c*.2);g.lineTo(cx+dy*c*.2,cy-dx*c*.2);g.lineTo(cx-dy*c*.2,cy+dx*c*.2);g.closePath();g.fill()}
+  for(const[x,y]of f.lamps){g.fillStyle='#ffe27a';g.beginPath();g.arc(x*c+c/2,y*c+c/2,Math.max(1.5,c*.1),0,7);g.fill()}
+  for(const[x,y,v]of f.screens){g.fillStyle='#fff';const w=Math.max(2,c*.18),l=c*.8;
+    if(v)g.fillRect(x*c+c*.1,y*c+c/2-w/2,l,w);else g.fillRect(x*c+c/2-w/2,y*c+c*.1,w,l)}
+  for(const[x,y,b]of f.people){const X=x*c+c/2,Y=y*c+c/2,r=c*.34;g.fillStyle='#8e1f2a';g.beginPath();g.arc(X,Y,r,0,7);g.fill();
+    g.lineWidth=Math.max(1.5,c*.08);g.strokeStyle=b>=4?'#ebd72d':'#e9b4bb';g.stroke();
+    if(c>=12){g.fillStyle='#fff';g.font=`bold ${Math.round(c*.42)}px system-ui,sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(b,X,Y+1)}}
+  if(f.start){const{x,y,d}=f.start,a=d*Math.PI/2,X=x*c+c/2,Y=y*c+c/2,r=c*.36;g.fillStyle='#fff';g.beginPath();
+    g.moveTo(X+Math.cos(a)*r,Y+Math.sin(a)*r);g.lineTo(X+Math.cos(a+2.4)*r,Y+Math.sin(a+2.4)*r);g.lineTo(X+Math.cos(a-2.4)*r,Y+Math.sin(a-2.4)*r);g.closePath();g.fill()}}
+function edCheck(){
+  const f=edCur(),n=f.n,out=[];
+  const reach=new Uint8Array(n*n);
+  if(f.start&&isOpen(f,f.start.x,f.start.y)){const q=[[f.start.x,f.start.y]];reach[f.start.y*n+f.start.x]=1;
+    while(q.length){const[x,y]=q.shift();for(const[dx,dy]of D4){const nx=x+dx,ny=y+dy;if(isOpen(f,nx,ny)&&!reach[ny*n+nx]){reach[ny*n+nx]=1;q.push([nx,ny])}}}}
+  out.push(f.start?['ok','Start placed.']:['bad','Place a start square (Start tool).']);
+  if(!f.door)out.push(['bad','Place the elevator door on a wall beside a corridor (Elevator tool).']);
+  else{const gx=f.door.x-f.door.dx,gy=f.door.y-f.door.dy;out.push(reach[gy*n+gx]?['ok','The elevator can be reached from the start.']:['bad','You can’t walk from the start to the elevator door.'])}
+  const bs=f.people.map(p=>p[2]);
+  out.push(f.people.length?['ok',`${f.people.length} of 5 people placed (badges ${bs.slice().sort().join(', ')}).`]:['warn','No people placed, so there are no badges to find.']);
+  if(f.people.length&&!bs.some(b=>b>=4))out.push(['bad','Only badges 4 and 5 open the door: place at least one of them.']);
+  const lost=f.people.filter(([x,y])=>!reach[y*n+x]).length;if(lost)out.push(['warn',`${lost} ${lost>1?'people are':'person is'} out of reach from the start.`]);
+  let close=0;for(let i=0;i<f.screens.length;i++)for(let j=i+1;j<f.screens.length;j++){const a=f.screens[i],b=f.screens[j];if(Math.hypot(a[0]-b[0],a[1]-b[1])*12<20)close++}
+  if(close)out.push(['warn',`${close} pair${close>1?'s':''} of screens closer than 20 ft.`]);
+  document.getElementById('edCheck').innerHTML=out.map(([k,t])=>`<li class="${k}">${k=='ok'?'✓':k=='warn'?'!':'✕'} ${t}</li>`).join('');
+  document.getElementById('edPlay').disabled=!f.start||!f.door}
+function edAt(e){const r=edCv.getBoundingClientRect(),c=edCellSize(),x=Math.floor((e.clientX-r.left)/c),y=Math.floor((e.clientY-r.top)/c),f=edCur();
+  return x>=0&&y>=0&&x<f.n&&y<f.n?[x,y]:null}
+function edRemoveItems(f,x,y,keepDoor){
+  f.people=f.people.filter(p=>!(p[0]==x&&p[1]==y));f.screens=f.screens.filter(p=>!(p[0]==x&&p[1]==y));f.lamps=f.lamps.filter(p=>!(p[0]==x&&p[1]==y));
+  if(f.start&&f.start.x==x&&f.start.y==y)f.start=null;
+  if(!keepDoor&&f.door&&f.door.x==x&&f.door.y==y){f.door=null;if(f.cells[y*f.n+x]=='D')f.cells[y*f.n+x]='1'}}
+function edApply(x,y,first){
+  const f=edCur(),n=f.n,i=y*n+x,t=ed.tool,ch=f.cells[i];
+  if(t=='floor'){if(isB(f,x,y))return;if(ch=='D'){f.door=null}f.cells[i]='0'}
+  else if(t[0]=='w'&&t.length==2){if(ch=='0')edRemoveItems(f,x,y);if(ch=='D')f.door=null;f.cells[i]=t[1]}
+  else if(!first)return;
+  else if(t=='door'){
+    if(ch=='0')return;
+    const faces=D4.filter(([dx,dy])=>isOpen(f,x-dx,y-dy));if(!faces.length)return;
+    if(f.door&&f.door.x==x&&f.door.y==y){const k=faces.findIndex(([dx,dy])=>dx==f.door.dx&&dy==f.door.dy);const[dx,dy]=faces[(k+1)%faces.length];f.door={x,y,dx,dy}}
+    else{if(f.door)f.cells[f.door.y*n+f.door.x]='1';const[dx,dy]=faces[0];f.door={x,y,dx,dy};f.cells[i]='D'}}
+  else if(ch!='0'&&t!='erase')return;
+  else if(t=='start'){if(f.start&&f.start.x==x&&f.start.y==y)f.start.d=(f.start.d+1)%4;else{const k=D4.findIndex(([dx,dy])=>isOpen(f,x+dx,y+dy));f.start={x,y,d:Math.max(0,k)}}}
+  else if(t=='person'){const p=f.people.find(p=>p[0]==x&&p[1]==y);
+    if(p){const used=new Set(f.people.filter(q=>q!==p).map(q=>q[2]));let b=p[2];do{b++}while(b<=5&&used.has(b));if(b>5)f.people=f.people.filter(q=>q!==p);else p[2]=b}
+    else{if(f.people.length>=5){toastEd('A floor holds 5 people at most.');return}const used=new Set(f.people.map(q=>q[2]));let b=1;while(used.has(b))b++;f.people.push([x,y,b])}}
+  else if(t=='screen'){const s=f.screens.find(p=>p[0]==x&&p[1]==y),k=x+','+y;
+    if(!s){const ew=isOpen(f,x-1,y)||isOpen(f,x+1,y),ns=isOpen(f,x,y-1)||isOpen(f,x,y+1);f.screens.push([x,y,ns&&!ew?1:0]);ed.tapCount.set(k,1)}
+    else if(ed.tapCount.get(k)==1){s[2]^=1;ed.tapCount.set(k,2)}else{f.screens=f.screens.filter(p=>p!==s);ed.tapCount.delete(k)}}
+  else if(t=='lamp'){const l=f.lamps.find(p=>p[0]==x&&p[1]==y);if(l)f.lamps=f.lamps.filter(p=>p!==l);else f.lamps.push([x,y])}
+  else if(t=='erase')edRemoveItems(f,x,y)}
+let edToastT=0;function toastEd(m){const h=document.getElementById('edHint');h.textContent=m;clearTimeout(edToastT);edToastT=setTimeout(edHint,2500)}
+let edDirty=0;function edChanged(){edDraw();edCheck();clearTimeout(edDirty);edDirty=setTimeout(edSave,250)}
+edCv.addEventListener('pointerdown',e=>{if(ed.tool=='pan')return;const p=edAt(e);if(!p)return;e.preventDefault();ed.painting=true;ed.last=p[1]*edCur().n+p[0];
+  try{edCv.setPointerCapture(e.pointerId)}catch(_){}edApply(p[0],p[1],true);edChanged()});
+edCv.addEventListener('pointermove',e=>{if(!ed.painting)return;const p=edAt(e);if(!p)return;const k=p[1]*edCur().n+p[0];if(k==ed.last)return;ed.last=k;edApply(p[0],p[1],false);edChanged()});
+for(const ev of['pointerup','pointercancel'])edCv.addEventListener(ev,()=>{ed.painting=false});
+const $=id=>document.getElementById(id);
+$('edBack').onclick=()=>{edSave();closeEditor()};
+$('edFloor').onchange=e=>{ed.cur=+e.target.value;edUI()};
+$('edAdd').onclick=()=>{ed.floors.push(edGen(edCur().n,true));ed.cur=ed.floors.length-1;edSave();edUI()};
+$('edDel').onclick=()=>{if(ed.floors.length<2){ed.floors[0]=edGen(ed.floors[0].n,true);ed.cur=0}else{ed.floors.splice(ed.cur,1);ed.cur=Math.max(0,ed.cur-1)}edSave();edUI();toastEd('Floor deleted.')};
+$('edSize').onchange=e=>{const n=+e.target.value,o=edCur(),f=edGen(n,false);
+  for(let y=1;y<n-1;y++)for(let x=1;x<n-1;x++)if(x<o.n-1&&y<o.n-1)f.cells[y*n+x]=o.cells[y*o.n+x]=='D'?'1':o.cells[y*o.n+x];
+  const inside=(x,y)=>x>0&&y>0&&x<n-1&&y<n-1;
+  f.start=o.start&&inside(o.start.x,o.start.y)?{...o.start}:f.start;
+  f.door=o.door&&o.door.x<n-1&&o.door.y<n-1&&inside(o.door.x-o.door.dx,o.door.y-o.door.dy)?{...o.door}:null;if(f.door)f.cells[f.door.y*n+f.door.x]='D';
+  f.people=o.people.filter(p=>inside(p[0],p[1]));f.screens=o.screens.filter(p=>inside(p[0],p[1]));f.lamps=o.lamps.filter(p=>inside(p[0],p[1]));
+  ed.floors[ed.cur]=f;edChanged()};
+$('edRand').onclick=()=>{ed.floors[ed.cur]=edGen(edCur().n,true);edChanged()};
+$('edClear').onclick=()=>{ed.floors[ed.cur]=edGen(edCur().n,false);edChanged()};
+$('edZoomIn').onclick=()=>{ed.zoom=Math.min(4,ed.zoom*1.4);edDraw()};
+$('edZoomOut').onclick=()=>{ed.zoom=Math.max(.6,ed.zoom/1.4);edDraw()};
+addEventListener('resize',()=>{if(edOpen)edDraw()});
+const codeOf=x=>'EIDOLA1:'+btoa(JSON.stringify(x));
+function copyText(t,msg){const ta=$('edCode');ta.value=t;ta.closest('details').open=true;
+  const ok=()=>toastEd(msg),fail=()=>{ta.focus();ta.select();toastEd('Copy the selected code below.')};
+  try{navigator.clipboard.writeText(t).then(ok,fail)}catch(e){fail()}}
+$('edCopy').onclick=()=>{edSave();copyText(codeOf(toStore(edCur())),'Floor code copied.')};
+$('edCopyAll').onclick=()=>{edSave();copyText(codeOf(ed.floors.map(toStore)),'Code for all floors copied.')};
+$('edLoad').onclick=()=>{try{const t=$('edCode').value.trim().replace(/^EIDOLA1:/,'');let d=JSON.parse(atob(t));if(!Array.isArray(d))d=[d];
+    const good=d.filter(validFloor);if(!good.length)throw 0;for(const g of good)ed.floors.push(toEdit(g));ed.cur=ed.floors.length-good.length;edSave();edUI();
+    toastEd(`Loaded ${good.length} floor${good.length>1?'s':''}.`)}catch(e){toastEd('That code didn’t work. It should start with EIDOLA1:')}};
+$('edPlay').onclick=()=>{edSave();useMine=true;saveUse();const c=edCur().cells.join(''),i=playList().findIndex(f=>f.c==c);closeEditor();floor=i>=0?i+1:1;state='title';start()};
+document.getElementById('openEd2').onclick=e=>{e.preventDefault();openEditor()};
+atlas.addEventListener('load',()=>{if(edOpen)edUI()});
+const OV_HOME=ov.innerHTML;floorsInfo();
+build();state='title';layout();requestAnimationFrame(layout);
+requestAnimationFrame(loop);
+}
+</script>
+<script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))</script>
+</body>
+</html>
