@@ -26,7 +26,8 @@ Playing on a phone:
   does if motion access is blocked or declined).
   The screen is a portal: push the phone away from you and you move forward
   as far as the phone moves, scaled up (a ~10 inch push = about 5 ft), stopping
-  when the phone stops. Pulling the phone toward you does nothing (yet).
+  when the phone stops. Walking forward with the phone held out works the same
+  way. Pulling the phone toward you does nothing (yet).
   Move with the stick: press it to walk forward, swipe down on it to walk
   backward (swipe up to go forward again), let go to stop. Held upright the
   phone shows a tall view; sideways adds step-left/right buttons.

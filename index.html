@@ -349,23 +349,27 @@ function setTilt(on,msg){tiltOn=on;lastHead=null;tiltBtn.setAttribute('aria-pres
 // Only DURING a push do we turn the sensor's acceleration into the phone's speed; the player moves at that speed
 // scaled up (a ~25 cm push ≈ 5 ft) and stops the instant the phone stops. Between pushes nothing is tracked, so
 // nothing can drift. Pulling the phone toward you does nothing (yet). On the phone tested, pushing away reads as +z.
-const MOTION_SIGN=1,PUSH_MIN=.8,PUSH_MAX_T=1.2,PORTAL_GAIN=(5/12)/.25;   // m/s² to start, s (runaway limit), squares moved per metre of phone travel
-let push=null,pull=null,portalV=0,restUntil=0,mbuf=[],gz=null;
+const MOTION_SIGN=1,PUSH_MIN=.8,EASE_MIN=.25,EASE_HOLD=.12,SMOOTH_T=.15,PUSH_MAX_T=4,PORTAL_GAIN=(5/12)/.25;   // quick-push start (m/s²), gentle-start level (m/s², smoothed) held for EASE_HOLD s, smoothing (s), runaway limit (s), squares per metre of phone travel
+let push=null,pull=null,portalV=0,restUntil=0,mbuf=[],gz=null,aS=0,easeT=0;
 function onMotion(e){
   if(state!='play'||scan.on||door.open){push=pull=null;portalV=0;return}
   let az=e.acceleration&&e.acceleration.z;
   if(az==null){const r=e.accelerationIncludingGravity&&e.accelerationIncludingGravity.z;if(r==null)return;   // no gravity-free reading: remove gravity ourselves
     gz=gz==null?r:gz*.9+r*.1;az=r-gz}
   const a=az*MOTION_SIGN,now=performance.now(),dt=Math.min(.05,(e.interval>1?e.interval/1000:e.interval)||.016);   // a: + = away from you
+  aS+=(a-aS)*(1-Math.exp(-dt/SMOOTH_T));                // smoothed reading: cancels the back-and-forth wobble of footsteps
+  easeT=Math.abs(aS)>EASE_MIN?(Math.sign(aS)==Math.sign(easeT||aS)?easeT+dt*Math.sign(aS):dt*Math.sign(aS)):0;   // how long it has leaned one way
   mbuf.push({a,dt,t:now});while(mbuf.length&&now-mbuf[0].t>300)mbuf.shift();
   // follow a movement until the phone has (nearly) stopped: speed back under 12% of its peak, or a runaway time limit
   const follow=g=>{g.v+=a*dt;g.t+=dt;g.peak=Math.max(g.peak,Math.abs(g.v));
     return g.v*g.dir<=g.peak*.12||g.t>PUSH_MAX_T};
   if(push){if(follow(push)){push=null;portalV=0;restUntil=now+150}else portalV=push.v;return}
   if(pull){if(follow(pull)){pull=null;restUntil=now+150}return}   // a pull: tracked to its end so its stop can't count as a push; no movement (yet)
-  if(now<restUntil||Math.abs(a)<=PUSH_MIN)return;
-  const dir=Math.sign(a);let v=0;
-  for(let i=mbuf.length-1;i>=0&&mbuf[i].a*dir>.2;i--)v+=mbuf[i].a*mbuf[i].dt;   // include the gentle start of the movement
+  const quick=Math.abs(a)>PUSH_MIN&&now>=restUntil,gentle=Math.abs(easeT)>=EASE_HOLD;   // a sharp push, or a slow steady speed-up such as stepping forward
+  if(!quick&&!gentle)return;
+  const dir=quick?Math.sign(a):Math.sign(easeT);let v=0;
+  if(quick)for(let i=mbuf.length-1;i>=0&&mbuf[i].a*dir>.2;i--)v+=mbuf[i].a*mbuf[i].dt;   // include the gentle start of the push
+  else{const since=now-(Math.abs(easeT)+SMOOTH_T)*1000;for(const m of mbuf)if(m.t>=since)v+=m.a*m.dt;if(v*dir<=0)return}   // speed gained over the slow speed-up so far
   const g={v,t:0,dir,peak:Math.abs(v)};
   if(dir>0){push=g;portalV=v}else pull=g}
 async function enableTilt(){
