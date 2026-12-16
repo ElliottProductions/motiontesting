@@ -39,6 +39,7 @@ h1{font:400 clamp(16px,3vw,24px)/1.2 "Press Start 2P",monospace;margin:4px 0 14p
 .ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;background:rgba(0,0,0,.72);font:400 clamp(10px,1.8vw,15px)/1.8 "Press Start 2P",monospace;cursor:pointer;padding:16px}
 .ov b{font-weight:400;color:var(--accent);font-size:clamp(14px,3vw,26px)}
 .ov[hidden]{display:none}
+.ov .go,.ov .ovbtns,.ov #floorsInfo{transition:opacity .6s}.ov.locked .go,.ov.locked .ovbtns,.ov.locked #floorsInfo{opacity:0;pointer-events:none}
 /* title screen: the name across the whole width, a small blinking prompt at the bottom */
 .ttl{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#000;cursor:pointer;-webkit-user-select:none;user-select:none}
 .ttl[hidden]{display:none}
@@ -407,18 +408,21 @@ const GAME=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' ','Shift','
 addEventListener('keydown',e=>{if(edOpen||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))return;if(GAME.has(e.key))e.preventDefault();keys[e.key]=true;
   if(e.key=='m'||e.key=='M')showMap=!showMap;
   if((e.key=='x'||e.key=='X')&&!e.repeat){darkOn=!darkOn;toast=1.4;toastMsg=null}
-  if(e.key=='Enter'&&state!='play'){if(!ttl.hidden)leaveTitle();else start()}});
+  if(e.key=='Enter'&&state!='play'){if(!ttl.hidden)leaveTitle();else if(performance.now()>=storyLock)start()}});
 addEventListener('keyup',e=>{keys[e.key]=false});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
 const ov=document.getElementById('ov');
-ov.addEventListener('click',e=>{const b=e.target.closest('button');if(b){e.stopPropagation();introMusicStart();if(b.id=='openEd')openEditor();else if(b.id=='useRandom'){useMine=!useMine;saveUse();floorsInfo()}return}
+ov.addEventListener('click',e=>{if(performance.now()<storyLock){e.stopPropagation();return}const b=e.target.closest('button');if(b){e.stopPropagation();introMusicStart();if(b.id=='openEd')openEditor();else if(b.id=='useRandom'){useMine=!useMine;saveUse();floorsInfo()}return}
+  if(performance.now()<storyLock)return;
   if(state=='title'&&ready&&!musHeard){musHeard=true;introMusicStart();goText();return}   // first tap: sound on (phones need a tap first)
   start()});
 let musHeard=false;
 // title screen: its tap is the one that lets the music play; then the story screen rolls from the top
 const ttl=document.getElementById('ttl'),ttlName=ttl.querySelector('.ttlName');
 function fitTitle(){if(ttl.hidden)return;const w=ttl.clientWidth;if(!w)return;ttlName.style.fontSize='60px';const tw=ttlName.scrollWidth||1;ttlName.style.fontSize=Math.floor(60*w*.92/tw)+'px'}
+let storyLock=0;   // for the first 3 s of the story screen its buttons are hidden and taps do nothing (no accidental skipping)
 function leaveTitle(){if(ttl.hidden)return;ttl.hidden=true;musHeard=true;introMusicStart();goText();
+  storyLock=performance.now()+3000;ov.classList.add('locked');setTimeout(()=>ov.classList.remove('locked'),3000);
   const c=ov.querySelector('.crawlIn');if(c){c.style.animation='none';void c.offsetWidth;c.style.animation=''}}   // story starts from the top
 ttl.addEventListener('click',e=>{e.stopPropagation();leaveTitle()});
 addEventListener('resize',()=>setTimeout(fitTitle,60));
@@ -1284,7 +1288,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v85</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v86</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
