@@ -241,7 +241,7 @@ const vid=document.createElement('video');vid.loop=true;vid.playsInline=true;vid
 let wantPlay=false,ac=null,gL=null,gR=null,humG=null,hear={feet:Infinity,n:0,vol:0,L:50,R:50};
 fetch('screen.mp4').then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>{vid.src=URL.createObjectURL(b);if(wantPlay)vid.play().catch(()=>{})}).catch(()=>{vid.src='screen.mp4';if(wantPlay)vid.play().catch(()=>{})});
 // ---------- the desert song (played from the bush, then from the box) ----------
-const songEl=new Audio('intro.mp3');songEl.loop=true;songEl.preload='auto';songEl.setAttribute('playsinline','');
+const songEl=new Audio('song.mp3');songEl.loop=true;songEl.preload='auto';songEl.setAttribute('playsinline','');
 let sgL=null,sgR=null,songFade=1;
 // ---------- opening music ----------
 const introMus=new Audio('intro.mp3');introMus.loop=true;introMus.preload='auto';introMus.setAttribute('playsinline','');
@@ -1268,7 +1268,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v74</div>
+<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v75</div>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
 </html>
