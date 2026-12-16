@@ -479,11 +479,11 @@ function setTilt(on,msg){tiltOn=on;lastHead=null;tiltBtn.setAttribute('aria-pres
 // scaled up (a ~25 cm push ≈ 2.5 ft) and stops the instant the phone stops. Between pushes nothing is tracked, so
 // nothing can drift. Pulling the phone toward you from a still start moves you back the same way. Movement is measured along the floor in the
 // direction you're facing, whatever the phone's tilt.
-const PUSH_MIN=.8,EASE_MIN=.25,EASE_HOLD=.12,SMOOTH_T=.15,STILL_E=.35,STILL_T=.3,PUSH_MAX_T=60,TURN_RATE=1,PULL_MAX_T=1,PULL_MOVE_MAX_T=1.5,REST_T=.2,REST_GAP=500,STOP_STILL=.12,FWD_OVER_T=.25,BIAS_T=3,PORTAL_GAIN=(2.5/12)/.25;   // quick-push start (m/s²), gentle-start level (m/s², smoothed) held for EASE_HOLD s, smoothing (s), turning faster than
+const PUSH_MIN=.8,EASE_MIN=.25,EASE_HOLD=.12,SMOOTH_T=.15,STILL_E=.35,STILL_T=.3,PUSH_MAX_T=60,TURN_RATE=1,PULL_MAX_T=1,PULL_MOVE_MAX_T=1.5,REST_T=.2,REST_GAP=500,STOP_STILL=.12,TAPER_T=.2,FWD_OVER_T=.25,BIAS_T=3,PORTAL_GAIN=(2.5/12)/.25;   // quick-push start (m/s²), gentle-start level (m/s², smoothed) held for EASE_HOLD s, smoothing (s), turning faster than
 // TURN_RATE rad/s (~57°/s) pauses motion reading, pulls last at most PULL_MAX_T s (PULL_MOVE_MAX_T for a pull that moves you),
 // a pull moves you back only if the phone was held still REST_T s within REST_GAP ms before it started,
 // 'phone is still' = all-direction movement under STILL_E m/s² for STILL_T s (walking's bounce keeps it above), safety limit (s), squares per metre of phone travel
-let push=null,pull=null,portalV=0,moveDue=0,lastEnd=-1e9,eS=0,stillT=0,restUntil=0,stillAt=-1e9,fBias=0,devBias=[0,0,0],calDone=false,cal=null,eF=0,stillF=0,mbuf=[],gl=null,aS=0,easeT=0,gUp=0,axSign=-1;   // axSign: -1 = flipped sensor (the phone tested); corrected automatically from gravity
+let push=null,pull=null,portalV=0,moveDue=0,lastEnd=-1e9,eS=0,stillT=0,restUntil=0,stillAt=-1e9,coastV=0,fBias=0,devBias=[0,0,0],calDone=false,cal=null,eF=0,stillF=0,mbuf=[],gl=null,aS=0,easeT=0,gUp=0,axSign=-1;   // axSign: -1 = flipped sensor (the phone tested); corrected automatically from gravity
 function onMotion(e){
   if(state!='play'&&state!='cal'||scan.on||door.open){push=pull=null;portalV=0;moveDue=0;return}
   const A=e.acceleration,G=e.accelerationIncludingGravity,fr=lastOri;
@@ -522,7 +522,10 @@ function onMotion(e){
   if(turnRate>TURN_RATE){pull=null;aS=0;easeT=0;lastEnd=now;
     if(push){push.t+=dt;moveDue+=push.v*PORTAL_GAIN*dt}
     return}
-  if(push){if(follow(push)){push=null;portalV=0;ended()}else if(push.t>.3&&stillF>0){portalV=0}else{portalV=push.v;moveDue+=push.v*PORTAL_GAIN*dt}return}   // phone looks still: hold position while that's confirmed   // distance builds up per sensor reading, not per screen redraw
+  // when the phone stops, forward movement glides out over a moment (TAPER_T) instead of stopping dead
+  const coast=()=>{if(coastV>.002){portalV=coastV;moveDue+=coastV*PORTAL_GAIN*dt;coastV*=Math.exp(-dt/TAPER_T)}else{coastV=0;portalV=0}};
+  if(push){if(follow(push)){push=null;ended();coast()}else if(push.t>.3&&stillF>0)coast();else{coastV=Math.max(0,push.v);portalV=push.v;moveDue+=push.v*PORTAL_GAIN*dt}return}
+  if(coastV>0&&!pull)coast();   // phone looks still: hold position while that's confirmed   // distance builds up per sensor reading, not per screen redraw
   if(pull){if(follow(pull)){pull=null;portalV=0;ended()}
     else if(pull.move){portalV=pull.v;moveDue+=pull.v*PORTAL_GAIN*dt;return}
     else if(!pull.ghost&&pull.t>FWD_OVER_T&&(a>PUSH_MIN||easeT>=EASE_HOLD)){pull=null;lastEnd=now-(easeT+SMOOTH_T)*1000}   // backward motion never cancels a step forward: drop it, start fresh below
@@ -536,7 +539,7 @@ function onMotion(e){
   else{const since=Math.max(lastEnd,now-(Math.abs(easeT)+SMOOTH_T)*1000);for(const m of mbuf)if(m.t>since)v+=m.a*m.dt;if(v*dir<=0)return}   // speed gained over the slow speed-up so far
   const g={v,t:0,dir,peak:Math.abs(v)};
   if(dir>0){push=g;portalV=v;moveDue+=v*PORTAL_GAIN*dt}
-  else{pull=g;   // pulling toward you moves you back, but only if the phone was held still just before: the slowing at the end of
+  else{pull=g;coastV=0;   // pulling toward you moves you back, but only if the phone was held still just before: the slowing at the end of
     // a push or a step, stopping after walking, and the arc of turning all come straight out of movement, never from rest
     g.move=now-stillAt<REST_GAP&&stillAt>lastEnd;if(g.move){portalV=v;moveDue+=v*PORTAL_GAIN*dt}}}
 // ---- sensor readout: tap the bottom-left corner 3 times quickly to show/hide (for checking other phones) ----
@@ -1281,7 +1284,8 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v84</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v85</div>
+<script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
 </html>
