@@ -345,21 +345,29 @@ function onOrient(e){if(e.alpha==null||e.beta==null||e.gamma==null)return;tiltSe
   if(lastHead!=null){let d=h-lastHead;d=Math.atan2(Math.sin(d),Math.cos(d));if(tiltOn)headDelta+=d}
   lastHead=h}
 function setTilt(on,msg){tiltOn=on;lastHead=null;tiltBtn.setAttribute('aria-pressed',on);tiltBtn.innerHTML=on?'LOOK<br>ON':'LOOK<br>OFF';if(msg)tiltMsg.textContent=msg}
-// ---- phone push = take a step: pushing the phone away from your body walks you forward ONE square ----
-// A push only triggers the step: you always walk at the normal walking speed (same as the stick), and stop
-// after one square (12 ft) or at a wall. Pulling the phone toward you does nothing (yet), and neither does the
-// bounce at the end of a pull. On the phone tested, pushing away reads as +z.
-const MOTION_SIGN=1,PUSH_MIN=1.5,PULL_GUARD=400,STEP_REST=250,WALK_SPEED=3;   // m/s², ms, ms, squares/s
-let stepLeft=0,stepLock=0,lastPull=-1e9,gz=null;
+// ---- the screen is a portal: push the phone away from you and you move forward as far as the phone moves ----
+// Only DURING a push do we turn the sensor's acceleration into the phone's speed; the player moves at that speed
+// scaled up (a ~25 cm push ≈ 5 ft) and stops the instant the phone stops. Between pushes nothing is tracked, so
+// nothing can drift. Pulling the phone toward you does nothing (yet). On the phone tested, pushing away reads as +z.
+const MOTION_SIGN=1,PUSH_MIN=.8,PUSH_MAX_T=1.2,PORTAL_GAIN=(5/12)/.25;   // m/s² to start, s (runaway limit), squares moved per metre of phone travel
+let push=null,pull=null,portalV=0,restUntil=0,mbuf=[],gz=null;
 function onMotion(e){
-  if(state!='play'){stepLeft=0;return}
+  if(state!='play'||scan.on||door.open){push=pull=null;portalV=0;return}
   let az=e.acceleration&&e.acceleration.z;
   if(az==null){const r=e.accelerationIncludingGravity&&e.accelerationIncludingGravity.z;if(r==null)return;   // no gravity-free reading: remove gravity ourselves
     gz=gz==null?r:gz*.9+r*.1;az=r-gz}
-  const a=az*MOTION_SIGN,now=performance.now();       // + = accelerating away from you
-  if(a<-PUSH_MIN)lastPull=now;                         // a pull toward you (or the stop at the end of a push)
-  if(stepLeft>0||now<stepLock)return;                  // already stepping, or just finished
-  if(a>PUSH_MIN&&now-lastPull>PULL_GUARD)stepLeft=1}   // a push away (not the bounce after a pull): one square
+  const a=az*MOTION_SIGN,now=performance.now(),dt=Math.min(.05,(e.interval>1?e.interval/1000:e.interval)||.016);   // a: + = away from you
+  mbuf.push({a,dt,t:now});while(mbuf.length&&now-mbuf[0].t>300)mbuf.shift();
+  // follow a movement until the phone has (nearly) stopped: speed back under 12% of its peak, or a runaway time limit
+  const follow=g=>{g.v+=a*dt;g.t+=dt;g.peak=Math.max(g.peak,Math.abs(g.v));
+    return g.v*g.dir<=g.peak*.12||g.t>PUSH_MAX_T};
+  if(push){if(follow(push)){push=null;portalV=0;restUntil=now+150}else portalV=push.v;return}
+  if(pull){if(follow(pull)){pull=null;restUntil=now+150}return}   // a pull: tracked to its end so its stop can't count as a push; no movement (yet)
+  if(now<restUntil||Math.abs(a)<=PUSH_MIN)return;
+  const dir=Math.sign(a);let v=0;
+  for(let i=mbuf.length-1;i>=0&&mbuf[i].a*dir>.2;i--)v+=mbuf[i].a*mbuf[i].dt;   // include the gentle start of the movement
+  const g={v,t:0,dir,peak:Math.abs(v)};
+  if(dir>0){push=g;portalV=v}else pull=g}
 async function enableTilt(){
   if(typeof DeviceOrientationEvent=='undefined'){setTilt(false,'This browser has no motion sensors. Drag across the view to turn.');return}
   try{if(typeof DeviceOrientationEvent.requestPermission=='function'){const r=await DeviceOrientationEvent.requestPermission();
@@ -438,10 +446,7 @@ function update(dt){
   let f=(keys.ArrowUp||keys.w||keys.W?1:0)-(keys.ArrowDown||keys.s||keys.S?1:0);
   let s=(keys['.']||keys.d||keys.D?1:0)-(keys[',']||keys.a||keys.A?1:0);
   if(f){const kk=Math.exp(-dt*12);mapOX*=kk;mapOY*=kk;if(Math.abs(mapOX)+Math.abs(mapOY)<.15)mapOX=mapOY=0}   // walking forward/back recentres the map
-  if(stepLeft>0){                                     // a phone-push step: normal walking speed, one square at most
-    if(busy)stepLeft=0;else{const d=Math.min(stepLeft,WALK_SPEED*dt),ox=px,oy=py;tryMove(dx*d,dy*d);const moved=Math.hypot(px-ox,py-oy);walk+=moved*5;
-      stepLeft-=d;if(moved<d*.5)stepLeft=0;           // walked into a wall
-      if(stepLeft<=0){stepLeft=0;stepLock=performance.now()+STEP_REST}}}
+  if(portalV>0&&!busy){const d=portalV*PORTAL_GAIN*dt,ox=px,oy=py;tryMove(dx*d,dy*d);walk+=Math.hypot(px-ox,py-oy)*5}   // portal movement
   if(f||s){const l=Math.hypot(f,s),ox=px,oy=py;tryMove((dx*f-dy*s)/l*mv,(dy*f+dx*s)/l*mv);walk+=Math.hypot(px-ox,py-oy)*5}
   for(let i=sprites.length-1;i>=0;i--){const sp=sprites[i];
     if(sp.t=='body'&&sp.badge&&Math.hypot(sp.x-px,sp.y-py)<.5){sp.badge=false;got++;score+=100;bag.push(sp.bi);flash=1;toast=1.4;toastMsg='ID BADGE +100';badgeT=badgeT>=0&&badgeT<3.35?Math.min(badgeT,.35):0;if(badgeCur!==sp.bi){badgeCur=sp.bi;badgeDarkLv=-1}}}

@@ -24,8 +24,9 @@ Playing on a phone:
   around by physically turning with the phone: turn 90 degrees and the view turns
   90 degrees. On a phone, dragging across the view does not turn you (it only
   does if motion access is blocked or declined).
-  Push the phone away from you to take a step: you walk forward one square
-  (12 ft) at normal walking speed. Pulling the phone toward you does nothing.
+  The screen is a portal: push the phone away from you and you move forward
+  as far as the phone moves, scaled up (a ~10 inch push = about 5 ft), stopping
+  when the phone stops. Pulling the phone toward you does nothing (yet).
   Move with the stick: press it to walk forward, swipe down on it to walk
   backward (swipe up to go forward again), let go to stop. Held upright the
   phone shows a tall view; sideways adds step-left/right buttons.
