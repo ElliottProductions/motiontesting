@@ -39,6 +39,12 @@ h1{font:400 clamp(16px,3vw,24px)/1.2 "Press Start 2P",monospace;margin:4px 0 14p
 .ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;background:rgba(0,0,0,.72);font:400 clamp(10px,1.8vw,15px)/1.8 "Press Start 2P",monospace;cursor:pointer;padding:16px}
 .ov b{font-weight:400;color:var(--accent);font-size:clamp(14px,3vw,26px)}
 .ov[hidden]{display:none}
+/* title screen: the name across the whole width, a small blinking prompt at the bottom */
+.ttl{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#000;cursor:pointer;-webkit-user-select:none;user-select:none}
+.ttl[hidden]{display:none}
+.ttlName{color:var(--accent);font:400 60px/1 "Press Start 2P",serif;white-space:nowrap;text-shadow:0 0 .12em currentColor,0 0 .5em rgba(255,210,80,.35)}
+.ttlGo{position:absolute;bottom:9%;left:0;right:0;text-align:center;color:#cfe9e6;font:400 clamp(8px,1.4vw,11px)/1 "Press Start 2P",monospace;letter-spacing:.15em;animation:blink 1.1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
 /* opening screen: backstory rolling up the screen, fading in at the bottom and out at the top */
 .crawl{position:relative;width:min(92%,520px);height:min(46vh,420px);overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 18%,#000 82%,transparent);mask-image:linear-gradient(transparent,#000 18%,#000 82%,transparent)}
 .crawlIn{padding:min(46vh,420px) 0;animation:crawl 110s linear infinite;text-align:left;font:400 clamp(9px,1.6vw,13px)/2 "Press Start 2P",monospace;color:#cfe9e6}
@@ -89,6 +95,7 @@ kbd{font:12px/1 monospace;background:#22252e;border:1px solid #3a3e4a;border-bot
     <div class="view">
       <canvas id="c" width="640" height="320"></canvas>
       <div class="vpad" id="vpad"><div class="stick" role="button" aria-label="Move: press to walk forward, swipe down to walk back"><div class="knob"></div></div></div>
+      <div class="ttl" id="ttl"><div class="ttlName">Είδωλα</div><div class="ttlGo">TAP TO START</div></div>
       <div class="ov" id="ov"><b>Είδωλα</b><div class="crawl"><div class="crawlIn"><p>In the winter of 1987 the Hellenic Data Authority sealed the lower floors of its archive beneath Piraeus. The official reason was a coolant leak. The night shift was never asked to leave.</p><p>For thirty years the racks went on humming in the dark, holding every record the state had ever made of its people: births, debts, confessions, the shapes of faces. Somewhere in those machines the records began to keep each other company.</p><p>The engineers called them <i>eidola</i>, images. Faces that surfaced on the ceiling screens and spoke in voices no one had recorded. Badges that opened doors for people who had been dead for years.</p><p>You were sent down with a handheld SYS-80 and a single instruction: reach the elevator and come back up. The crews before you made it as far as the floor. They are still there, holding the cards that let them in.</p><p>Take their badges. Find the scanner by the elevator. Some of the faces on those cards still belong to the building, and only they can open the way out. Do not stay long. The hum gets louder the longer you listen.</p></div></div><div class="go" style="color:var(--accent)">Loading wall textures…</div><div class="ovbtns"><button id="openEd" type="button">Floor editor</button></div><div id="floorsInfo"></div></div>
     </div>
     <div class="bar">
@@ -334,7 +341,7 @@ const GAME=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' ','Shift','
 addEventListener('keydown',e=>{if(edOpen||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))return;if(GAME.has(e.key))e.preventDefault();keys[e.key]=true;
   if(e.key=='m'||e.key=='M')showMap=!showMap;
   if((e.key=='x'||e.key=='X')&&!e.repeat){darkOn=!darkOn;toast=1.4;toastMsg=null}
-  if(e.key=='Enter'&&state!='play')start()});
+  if(e.key=='Enter'&&state!='play'){if(!ttl.hidden)leaveTitle();else start()}});
 addEventListener('keyup',e=>{keys[e.key]=false});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
 const ov=document.getElementById('ov');
@@ -342,7 +349,14 @@ ov.addEventListener('click',e=>{const b=e.target.closest('button');if(b){e.stopP
   if(state=='title'&&ready&&!musHeard){musHeard=true;introMusicStart();goText();return}   // first tap: sound on (phones need a tap first)
   start()});
 let musHeard=false;
-{const p=introMus.play();if(p&&p.then)p.then(()=>{musDirect=true;musOn=true;musHeard=true;goText()}).catch(()=>{})}   // blocked on most phones until a tap
+// title screen: its tap is the one that lets the music play; then the story screen rolls from the top
+const ttl=document.getElementById('ttl'),ttlName=ttl.querySelector('.ttlName');
+function fitTitle(){if(ttl.hidden)return;const w=ttl.clientWidth;if(!w)return;ttlName.style.fontSize='60px';const tw=ttlName.scrollWidth||1;ttlName.style.fontSize=Math.floor(60*w*.92/tw)+'px'}
+function leaveTitle(){if(ttl.hidden)return;ttl.hidden=true;musHeard=true;introMusicStart();goText();
+  const c=ov.querySelector('.crawlIn');if(c){c.style.animation='none';void c.offsetWidth;c.style.animation=''}}   // story starts from the top
+ttl.addEventListener('click',e=>{e.stopPropagation();leaveTitle()});
+addEventListener('resize',()=>setTimeout(fitTitle,60));
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fitTitle);setTimeout(fitTitle,0);setTimeout(fitTitle,800);
 function goText(){const g=ov.querySelector('.go');if(g&&ready)g.textContent=musHeard?(matchMedia('(pointer:coarse)').matches?'Tap to start':'Click or press Enter'):'Tap for sound';}
 for(const b of document.querySelectorAll('#pad button[data-k],#vpad button[data-k]')){const k=b.dataset.k;
   b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true;if(state!='play')start()});
@@ -1081,7 +1095,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v72</div>
+<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v73</div>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
 </html>
