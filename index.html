@@ -513,8 +513,13 @@ function start(){if(!ready||state=='cal')return;const phone=matchMedia('(pointer
     if(phone&&!calDone){state='cal';cal={t:0,win:[],hold:0,doneT:-1}}else{state='play';t0=performance.now()}}
   startAV()}
 // ---------- the scan screen: hold the phone upright and still so its sensor offset can be measured ----------
-const CAL_HOLD=1,CAL_WIN=.8,calImg=new Image();calImg.src='calhand.jpg';
-function calSample(v3){if(!cal||cal.doneT>=0)return;const now=performance.now();
+const CAL_HOLD=1,CAL_WIN=.8,calImg=new Image(),calFlat=document.createElement('canvas'),calFlatCtx=calFlat.getContext('2d'),calWarp=document.createElement('canvas'),calWarpCtx=calWarp.getContext('2d'),calView={el:0,roll:0};calImg.src='calhand.jpg';
+function calSample(v3){if(!cal)return;const now=performance.now();
+  {const dt=Math.min(.05,Math.max(.005,(now-(cal.lastD||now))/1000));cal.lastD=now;   // how the phone is moving, for the picture
+   cal.mean=cal.mean||v3.slice();cal.vel=cal.vel||[0,0,0];cal.pos=cal.pos||[0,0,0];
+   for(let i=0;i<3;i++){cal.mean[i]+=(v3[i]-cal.mean[i])*(1-Math.exp(-dt/1.5));
+     cal.vel[i]=(cal.vel[i]+(v3[i]-cal.mean[i])*dt)*Math.exp(-dt/.5);cal.pos[i]=(cal.pos[i]+cal.vel[i]*dt)*Math.exp(-dt/.7)}}
+  if(cal.doneT>=0)return;
   cal.win.push({v:v3,t:now});while(cal.win.length&&now-cal.win[0].t>CAL_WIN*1000)cal.win.shift();
   if(cal.win.length<10||now-cal.win[0].t<CAL_WIN*900){cal.hold=0;return}
   const n=cal.win.length,m=[0,0,0],sd=[0,0,0];for(const q of cal.win)for(let i=0;i<3;i++)m[i]+=q.v[i]/n;
@@ -534,10 +539,24 @@ function drawCal(now){const G='#4dff8a',S=Math.min(W*.55,H*.42),cx=W/2,cy=H*.36,
   const P=(x,y)=>[cx+x*S,cy+y*S];
   ctx.save();ctx.strokeStyle=G;ctx.lineJoin=ctx.lineCap='round';ctx.shadowColor=G;ctx.globalAlpha=fl;
   // the hand-and-phone picture (phone green, hand orange), glowing; added on top of the dark screen
-  const ih=S*1.65,iw=ih*530/675,ix=cx-iw/2,iy=cy-S*.75;
-  if(calImg.complete&&calImg.naturalWidth){ctx.globalCompositeOperation='lighter';ctx.globalAlpha=fl;ctx.drawImage(calImg,ix,iy,iw,ih);ctx.globalCompositeOperation='source-over'}
-  if(cal&&cal.doneT<0){const sx0=ix+iw*123/530,sy0=iy+ih*92/675,sw0=iw*210/530,sh0=ih*362/675,k=(now/900)%1;   // scan sweep down the phone's screen
-    ctx.globalAlpha=fl*.55;ctx.fillStyle=G;ctx.shadowBlur=S*.05;ctx.fillRect(sx0+2,sy0+k*(sh0-S*.012),sw0-4,S*.012)}
+  const ih=S*1.65,iw=ih*530/675,icx=cx,icy=cy-S*.75+ih/2;
+  if(calImg.complete&&calImg.naturalWidth){
+    // flat copy with the scan sweep on the phone's screen
+    const fc=calFlat,f=calFlatCtx;if(fc.width!=530){fc.width=530;fc.height=675}
+    f.globalCompositeOperation='source-over';f.globalAlpha=1;f.drawImage(calImg,0,0);
+    if(cal&&cal.doneT<0){const k=(now/900)%1;f.globalAlpha=.55;f.fillStyle=G;f.shadowColor=G;f.shadowBlur=14;f.fillRect(125,92+k*352,206,8);f.shadowBlur=0}
+    // the phone's lean (forward/back) and turn (left/right), and how it's moving: shown on the picture
+    let el=0,roll=0;if(lastOri){const Rm=lastOri.R;el=Math.asin(Math.max(-1,Math.min(1,-Rm[2][2])));roll=-Math.atan2(Rm[2][0],Rm[2][1])}
+    calView.el+=(el-calView.el)*.35;calView.roll+=(roll-calView.roll)*.35;
+    const ps=cal&&cal.pos?cal.pos:[0,0,0],K=S*9,lim=v=>Math.max(-S*.6,Math.min(S*.6,v));
+    const mx=lim(ps[0]*K),my=lim(-ps[1]*K),mz=lim(-ps[2]*K*1.5),fo=S*2.6;
+    const cr=Math.cos(calView.roll),sr=Math.sin(calView.roll),cp=Math.cos(calView.el),sp=Math.sin(calView.el);
+    const pr=(x,y)=>{let X=x*cr-y*sr,Y=x*sr+y*cr;const Z=Y*sp+mz;Y=Y*cp;const q=fo/Math.max(fo*.3,fo+Z);return[icx+(X+mx)*q,icy+(Y+my)*q]};
+    const Q=[pr(-iw/2,-ih/2),pr(iw/2,-ih/2),pr(iw/2,ih/2),pr(-iw/2,ih/2)];
+    const wc=calWarp,w=calWarpCtx;if(wc.width!=W||wc.height!=H){wc.width=W;wc.height=H}
+    w.setTransform(1,0,0,1,0,0);w.globalAlpha=1;w.fillStyle='#000';w.fillRect(0,0,W,H);w.imageSmoothingEnabled=true;
+    warpQuad(fc,530,675,Q,8,w);
+    ctx.globalCompositeOperation='lighter';ctx.globalAlpha=fl;ctx.shadowBlur=0;ctx.drawImage(wc,0,0);ctx.globalCompositeOperation='source-over'}
   const done=cal&&cal.doneT>=0,fs=Math.max(8,Math.min(W*.034,H*.03));
   const txt=(t,y,sz,a=1)=>{ctx.globalAlpha=fl*a;ctx.font=`${sz}px 'Press Start 2P',monospace`;ctx.textAlign='center';ctx.fillStyle=G;ctx.shadowBlur=sz*.8;ctx.fillText(t,cx,y)};
   const cjk=(t,y,sz,a=1)=>{ctx.globalAlpha=fl*a;ctx.font=`${Math.round(sz*1.25)}px 'PingFang SC','Noto Sans SC','Noto Sans CJK SC','Microsoft YaHei',sans-serif`;ctx.textAlign='center';ctx.fillStyle=G;ctx.shadowBlur=sz*.8;ctx.fillText(t,cx,y)};
@@ -1038,7 +1057,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v66</div>
+<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v67</div>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
 </html>
