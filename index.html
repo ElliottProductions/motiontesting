@@ -462,7 +462,7 @@ let pitch=0,pitch0=null,pitchRaw=0,HZ=H/2,drop=0;
 const sens={perm:'-',nO:0,nM:0,rO:0,rM:0,t0:0,acc:'-',rot:'-',iv:0,beta:0,gamma:0,err:0,lastErr:''};
 addEventListener('error',e=>{sens.err++;sens.lastErr=String(e.message).slice(0,60)});
 const PITCH_MAX=55*Math.PI/180;
-let turnRate=0,turnH=null,turnT=0;   // how fast you're turning (radians per second, smoothed)
+let turnRate=0,turnH=null,turnT=0,turning=false,turnEndT=0,turnDoneAt=-1e9;   // how fast you're turning (radians per second, smoothed)
 function onOrient(e){if(e.alpha==null||e.beta==null||e.gamma==null)return;tiltSeen=true;lastOri=oriFrame(e);
   {const el=Math.asin(Math.max(-1,Math.min(1,-lastOri.R[2][2])));   // how far above level the back of the phone points
    sens.nO++;sens.beta=e.beta;sens.gamma=e.gamma;
@@ -482,7 +482,7 @@ function setTilt(on,msg){tiltOn=on;lastHead=null;tiltBtn.setAttribute('aria-pres
 // scaled up (a ~25 cm push ≈ 2.5 ft) and stops the instant the phone stops. Between pushes nothing is tracked, so
 // nothing can drift. Pulling the phone toward you from a still start moves you back the same way. Movement is measured along the floor in the
 // direction you're facing, whatever the phone's tilt.
-const PUSH_MIN=.8,EASE_MIN=.25,EASE_HOLD=.12,SMOOTH_T=.15,STILL_E=.35,STILL_T=.3,PUSH_MAX_T=60,TURN_RATE=1,PULL_MAX_T=1,PULL_MOVE_MAX_T=1.5,REST_T=.2,REST_GAP=500,STOP_STILL=.12,TAPER_T=.12,TURN_SLOW_T=.9,FWD_OVER_T=.25,BIAS_T=3,PORTAL_GAIN=(2.5/12)/.25;   // quick-push start (m/s²), gentle-start level (m/s², smoothed) held for EASE_HOLD s, smoothing (s), turning faster than
+const PUSH_MIN=.8,EASE_MIN=.25,EASE_HOLD=.12,SMOOTH_T=.15,STILL_E=.35,STILL_T=.3,PUSH_MAX_T=60,TURN_RATE=1,PULL_MAX_T=1,PULL_MOVE_MAX_T=1.5,REST_T=.2,REST_GAP=500,STOP_STILL=.12,TAPER_T=.12,TURN_SLOW_T=Infinity,FWD_OVER_T=.25,BIAS_T=3,PORTAL_GAIN=(2.5/12)/.25;   // quick-push start (m/s²), gentle-start level (m/s², smoothed) held for EASE_HOLD s, smoothing (s), turning faster than
 // TURN_RATE rad/s (~57°/s) pauses motion reading, pulls last at most PULL_MAX_T s (PULL_MOVE_MAX_T for a pull that moves you),
 // a pull moves you back only if the phone was held still REST_T s within REST_GAP ms before it started,
 // 'phone is still' = all-direction movement under STILL_E m/s² for STILL_T s (walking's bounce keeps it above), safety limit (s), squares per metre of phone travel
@@ -509,7 +509,7 @@ function onMotion(e){
     fwdA=wx*fr.f[0]+wy*fr.f[1]}                         // along the floor, in the direction you're facing (up-and-down bounce ignored)
   else fwdA=-v3[2];                                     // no orientation yet: straight out of the back of the phone
   {const dtb=Math.min(.05,(e.interval>1?e.interval/1000:e.interval)||.016);
-   if(!push&&!(pull&&pull.move)&&Math.abs(fwdA-fBias)<1.5)fBias+=(fwdA-fBias)*(1-Math.exp(-dtb/BIAS_T));   // a phone that always reads a little forward or back
+   if(!push&&!(pull&&pull.move)&&!turning&&performance.now()-turnDoneAt>1000&&Math.abs(fwdA-fBias)<1.5)fBias+=(fwdA-fBias)*(1-Math.exp(-dtb/BIAS_T));   // a phone that always reads a little forward or back
    fwdA-=fBias}
   const a=fwdA,now=performance.now(),dt=Math.min(.05,(e.interval>1?e.interval/1000:e.interval)||.016);   // a: + = away from you
   aS+=(a-aS)*(1-Math.exp(-dt/SMOOTH_T));                // smoothed reading: cancels the back-and-forth wobble of footsteps
@@ -520,21 +520,25 @@ function onMotion(e){
     if(g.ghost)return stillF>=.1||g.t>.6||g.v*g.dir<0;   // the come-back motion is over as soon as the phone settles
     if(g.dir>0){g.eMax=Math.max(g.eMax||0,eS);const quiet=eF<Math.max(STILL_E,g.eMax*.3);g.qT=quiet?(g.qT||0)+dt:0}   // stopped walking: the shaking has died down to under a third of what your steps made
     return g.v*g.dir<=g.peak*.12||(g.t>.3&&(g.dir>0?g.qT>=STOP_STILL:stillF>=STOP_STILL))||g.t>(g.ghost?PULL_MAX_T:g.dir>0?PUSH_MAX_T:g.move?PULL_MOVE_MAX_T:PULL_MAX_T)};   // stopped: speed back near zero, or the phone has gone still
-  const ended=()=>{restUntil=now+150;lastEnd=now;aS=0;easeT=0};   // a movement is over: the next one starts fresh
+  const ended=(rest=true)=>{if(rest)restUntil=now+150;lastEnd=now;aS=0;easeT=0};   // a movement is over: the next one starts fresh (a short rest only after a real push or pull, so rests can't chain)
   // Turning swings the phone in an arc, which reads as a pull toward you. While you turn: drop any pull, start
   // nothing new, and ignore the arc; if you were already walking you carry on at the same pace through the turn.
-  if(turnRate>TURN_RATE){pull=null;aS=0;easeT=0;lastEnd=now;
+  if(turnRate>TURN_RATE)turning=true,turnEndT=0;
+  else if(turning){if(turnRate<TURN_RATE*.6){turnEndT+=dt;if(turnEndT>=.05){turning=false;turnDoneAt=now;
+      pull=null;aS=0;easeT=0;restUntil=0;   // the turn is over: start clean
+      if(push&&push.vT!=null){push.v=push.vT;push.vT=null}}}else turnEndT=0}
+  if(turning){pull=null;aS=0;easeT=0;lastEnd=now;
     // while you turn, forward movement eases off (it doesn't stop dead)
     if(push){push.t+=dt;if(push.vT==null)push.vT=push.v;push.v*=Math.exp(-dt/TURN_SLOW_T);coastV=Math.max(0,push.v);portalV=push.v;moveDue+=push.v*PORTAL_GAIN*dt}
     else if(coastV>.002){portalV=coastV;moveDue+=coastV*PORTAL_GAIN*dt;coastV*=Math.exp(-dt/TAPER_T)}
     return}
   // when the phone stops, forward movement glides out over a moment (TAPER_T) instead of stopping dead
   const coast=()=>{if(coastV>.002){portalV=coastV;moveDue+=coastV*PORTAL_GAIN*dt;coastV*=Math.exp(-dt/TAPER_T)}else{coastV=0;portalV=0}};
-  if(push){if(follow(push)){push=null;ended();coast()}else if(push.t>.3&&push.qT>0)coast();else{   // after a turn, if you're still walking (footsteps still shaking the phone), ease back up to your pace from before it
+  if(push){if(follow(push)){const real=push.peak>.15;push=null;ended(real);coast()}else if(push.t>.3&&push.qT>0)coast();else{   // after a turn, if you're still walking (footsteps still shaking the phone), ease back up to your pace from before it
       if(push.vT!=null){if(eS>STILL_E*3&&push.v<push.vT){push.v+=(push.vT-push.v)*(1-Math.exp(-dt/.45));if(push.vT-push.v<.02)push.vT=null}else push.vT=null}
       coastV=Math.max(0,push.v);portalV=push.v;moveDue+=push.v*PORTAL_GAIN*dt}return}
   if(coastV>0&&!pull)coast();   // phone looks still: hold position while that's confirmed   // distance builds up per sensor reading, not per screen redraw
-  if(pull){if(follow(pull)){pull=null;portalV=0;ended()}
+  if(pull){if(follow(pull)){const real=!pull.ghost&&pull.peak>.15;pull=null;portalV=0;ended(real)}
     else if(pull.move){portalV=pull.v;moveDue+=pull.v*PORTAL_GAIN*dt;return}
     else if(!pull.ghost&&pull.t>FWD_OVER_T&&(a>PUSH_MIN||easeT>=EASE_HOLD)){pull=null;lastEnd=now-(easeT+SMOOTH_T)*1000}   // backward motion never cancels a step forward: drop it, start fresh below
     else return}   // a pull: tracked to its end so its stop can't count as a push; moves you back only if it started from rest
@@ -1292,7 +1296,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v88</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v89</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
