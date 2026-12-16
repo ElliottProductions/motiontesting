@@ -432,11 +432,13 @@ const sensBox=document.createElement('div');sensBox.style.cssText='position:fixe
 document.body.appendChild(sensBox);
 {let taps=[];addEventListener('pointerdown',e=>{if(e.clientX>70||e.clientY<innerHeight-70)return;const t=performance.now();taps=taps.filter(q=>t-q<700);taps.push(t);
   if(taps.length>=3){taps=[];sensBox.style.display=sensBox.style.display=='none'?'block':'none'}},true)}
-setInterval(()=>{const t=performance.now(),dt=(t-sens.t0)/1000;if(dt>0){sens.rO=sens.nO/dt;sens.rM=sens.nM/dt}sens.nO=sens.nM=0;sens.t0=t;
+setInterval(()=>{const ds={...dstat};dstat.frames=dstat.phone=dstat.worst=0;const t=performance.now(),dt=(t-sens.t0)/1000;if(dt>0){sens.rO=sens.nO/dt;sens.rM=sens.nM/dt}sens.nO=sens.nM=0;sens.t0=t;
   if(sensBox.style.display=='none')return;const d=x=>(x*180/Math.PI).toFixed(0);
   sensBox.textContent=[`permission  ${sens.perm}   look on: ${tiltOn}`,`orientation ${sens.rO.toFixed(0)}/s  beta ${(+sens.beta).toFixed(0)}  gamma ${(+sens.gamma).toFixed(0)}`,
    `motion      ${sens.rM.toFixed(0)}/s  interval ${sens.iv}`,`clean accel ${sens.acc}   gyroscope ${sens.rot}   flip ${axSign}`,
    `tilt ${d(pitch)}°  turning ${d(turnRate)}°/s`,`moving ${push?'push':pull?(pull.ghost?'settle':pull.move?'pull':'pull(ignored)'):'-'}  speed ${portalV.toFixed(2)}  still ${stillT.toFixed(1)}s`,
+   `frames ${ds.frames*4}/s  slow ${ds.slow}  worst ${ds.worst.toFixed(0)}ms  view ${W}x${H}`,
+   `device drawn ${ds.phone*4}/s  resizes ${dstat.resizes}  lost ${dstat.lost}`,
    `errors ${sens.err} ${sens.lastErr}`].join('\n')},250);
 async function enableTilt(){
   if(typeof DeviceOrientationEvent=='undefined'){setTilt(false,'This browser has no motion sensors. Drag across the view to turn.');return}
@@ -483,7 +485,7 @@ for(const st of document.querySelectorAll('.stick')){
     else{ext=Math.max(ext,dy);if(dy<ext-14){set(1);ext=dy}}});           // swiped up
   for(const ev of['pointerup','pointercancel','lostpointercapture'])st.addEventListener(ev,()=>{if(!id)return;id=null;set(0)})}
 // Portrait phones: tall view. Horizontal field of view stays the same; the extra height shows more ceiling and floor.
-function setRes(w,h,f){if(w==W&&h==H&&f==F)return;W=w;H=h;F=f;cv.width=W;cv.height=H;img=ctx.createImageData(W,H);buf=new Uint32Array(img.data.buffer);
+function setRes(w,h,f){if(w==W&&h==H&&f==F)return;dstat.resizes++;W=w;H=h;F=f;cv.width=W;cv.height=H;img=ctx.createImageData(W,H);buf=new Uint32Array(img.data.buffer);
   zb=new Float32Array(W);ceilRow=new Uint32Array(H);floorRow=new Uint32Array(H)}
 function layout(){
   const por=matchMedia('(pointer:coarse)').matches&&innerHeight>innerWidth;
@@ -492,7 +494,8 @@ function layout(){
   const r=view.getBoundingClientRect();if(r.width<10)return;
   const w=360,h=Math.max(360,Math.min(900,Math.round(w*r.height/r.width)));
   setRes(w,h,Math.round(w*.76))}
-addEventListener('resize',()=>requestAnimationFrame(layout));addEventListener('orientationchange',()=>setTimeout(layout,250));
+let needLayout=false;addEventListener('resize',()=>{needLayout=true});addEventListener('orientationchange',()=>setTimeout(()=>{needLayout=true},250));
+cv.addEventListener('contextlost',()=>dstat.lost++);
 function start(){if(!ready)return;if(state!='play'&&!tiltOn&&!tiltSeen&&matchMedia('(pointer:coarse)').matches)enableTilt();if(state=='done')floor++;if(state!='play'){build();state='play';ov.hidden=true;pitch0=null;pitch=0}startAV()}
 
 // ---------- update ----------
@@ -647,7 +650,7 @@ const DEV={w:267,h:348,sx:53,sy:75,sw:106,sh:92,r:6,      // bounding box of the
   q:[[54,78],[159,75],[154,167],[53,163]]};                  // the glass's real corners (TL,TR,BR,BL): slightly tilted
 const compCv=document.createElement('canvas'),compCtx=compCv.getContext('2d');
 // draw an image into a 4-corner shape (small affine-mapped triangles approximate the tilt/perspective)
-function warpQuad(img,iw,ih,Q,n){
+function warpQuad(img,iw,ih,Q,n,cx2=ctx){const ctx=cx2;
   const P=(u,v)=>{const tx=Q[0][0]+(Q[1][0]-Q[0][0])*u,ty=Q[0][1]+(Q[1][1]-Q[0][1])*u,bx=Q[3][0]+(Q[2][0]-Q[3][0])*u,by=Q[3][1]+(Q[2][1]-Q[3][1])*u;return[tx+(bx-tx)*v,ty+(by-ty)*v]};
   const tri=(s0,s1,s2,d0,d1,d2)=>{
     const du1=s1[0]-s0[0],dv1=s1[1]-s0[1],du2=s2[0]-s0[0],dv2=s2[1]-s0[1],den=du1*dv2-du2*dv1;if(!den)return;
@@ -655,8 +658,8 @@ function warpQuad(img,iw,ih,Q,n){
           c=(du1*(d2[0]-d0[0])-du2*(d1[0]-d0[0]))/den,d=(du1*(d2[1]-d0[1])-du2*(d1[1]-d0[1]))/den;
     const cx=(d0[0]+d1[0]+d2[0])/3,cy=(d0[1]+d1[1]+d2[1])/3,g=p=>[p[0]+(p[0]-cx)*.06,p[1]+(p[1]-cy)*.06];   // tiny overlap hides seams
     const e0=g(d0),e1=g(d1),e2=g(d2);
-    ctx.save();ctx.beginPath();ctx.moveTo(e0[0],e0[1]);ctx.lineTo(e1[0],e1[1]);ctx.lineTo(e2[0],e2[1]);ctx.closePath();ctx.clip();
-    ctx.transform(a,b,c,d,d0[0]-a*s0[0]-c*s0[1],d0[1]-b*s0[0]-d*s0[1]);ctx.drawImage(img,0,0);ctx.restore()};
+    ctx.save();try{ctx.beginPath();ctx.moveTo(e0[0],e0[1]);ctx.lineTo(e1[0],e1[1]);ctx.lineTo(e2[0],e2[1]);ctx.closePath();ctx.clip();
+    ctx.transform(a,b,c,d,d0[0]-a*s0[0]-c*s0[1],d0[1]-b*s0[0]-d*s0[1]);ctx.drawImage(img,0,0)}finally{ctx.restore()}};
   for(let j=0;j<n;j++)for(let i=0;i<n;i++){
     const u0=i/n,u1=(i+1)/n,v0=j/n,v1=(j+1)/n,S=(u,v)=>[u*iw,v*ih];
     tri(S(u0,v0),S(u1,v0),S(u1,v1),P(u0,v0),P(u1,v0),P(u1,v1));tri(S(u0,v0),S(u1,v1),S(u0,v1),P(u0,v0),P(u1,v1),P(u0,v1))}}
@@ -697,8 +700,7 @@ function drawPhone(){
   const e=1-(1-phoneK)**3,k=Math.min(.74*H/DEV.h,.52*W/DEV.w),dw=DEV.w*k,dh=DEV.h*k;
   const bob=Math.abs(Math.sin(walk))*-5,sway=Math.sin(walk*.5)*4;
   const X=W-dw-W*.02+sway,up=H-dh*.95,down=H+8,Y=down+(up-down)*e+bob+drop;   // looking up leaves the device below
-  ctx.drawImage(deviceArt(),X,Y,dw,dh);
-  const sx=X+DEV.sx*k,sy=Y+DEV.sy*k,sw=DEV.sw*k,sh=DEV.sh*k;
+  const sx=X+DEV.sx*k,sy=Y+DEV.sy*k,sw=DEV.sw*k,sh=DEV.sh*k;dstat.phone++;
   phoneM=new DOMMatrix();phoneScr={x:sx,y:sy,w:sw,h:sh};
   // map only, drawn off-screen, then composited with a soft glow (cheap blur: downscale + upscale)
   const mw=Math.ceil(sw),mh=Math.ceil(sh);if(mapCv.width!=mw||mapCv.height!=mh){mapCv.width=mw;mapCv.height=mh}
@@ -723,8 +725,16 @@ function drawPhone(){
   cc.imageSmoothingEnabled=true;cc.drawImage(mapCv,0,0);cc.globalCompositeOperation='lighter';
   cc.globalAlpha=.45;cc.drawImage(glowA,0,0,mw,mh);cc.globalAlpha=.25;cc.drawImage(glowB,0,0,mw,mh);
   cc.globalAlpha=1;cc.globalCompositeOperation='source-over';
-  const Q=DEV.q.map(p=>[X+p[0]*k,Y+p[1]*k]);
-  ctx.save();quadPath(Q,DEV.r*k);ctx.clip();ctx.imageSmoothingEnabled=true;warpQuad(compCv,mw,mh,Q,4);ctx.restore()}
+  // build the device + its screen off to the side, then put it on the view in one draw (sturdier on weak phones)
+  const DW=Math.ceil(dw),DH=Math.ceil(dh);if(devCv.width!=DW||devCv.height!=DH){devCv.width=DW;devCv.height=DH}
+  const d=devCtx;d.setTransform(1,0,0,1,0,0);d.globalAlpha=1;d.globalCompositeOperation='source-over';d.clearRect(0,0,DW,DH);
+  d.drawImage(deviceArt(),0,0,dw,dh);
+  const Q=DEV.q.map(p=>[p[0]*k,p[1]*k]);
+  d.save();try{quadPathOn(d,Q,DEV.r*k);d.clip();d.imageSmoothingEnabled=true;warpQuad(compCv,mw,mh,Q,4,d)}finally{d.restore()}
+  ctx.drawImage(devCv,X,Y)}
+const devCv=document.createElement('canvas'),devCtx=devCv.getContext('2d'),dstat={phone:0,frames:0,slow:0,worst:0,resizes:0,lost:0};
+function quadPathOn(c,Q,r){const m=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2],s=m(Q[0],Q[1]);c.beginPath();c.moveTo(s[0],s[1]);
+  for(let i=1;i<=4;i++){const a=Q[i%4],b=Q[(i+1)%4];c.arcTo(a[0],a[1],b[0],b[1],r)}c.closePath()}
 function drawMap(){
   const s=Math.max(3,Math.floor(220/N)),o=8;
   ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(o-2,o-2,N*s+4,N*s+4);
@@ -742,6 +752,8 @@ const set=(el,v)=>{if(el.textContent!==v)el.textContent=v};
 const DIRS=['E','SE','S','SW','W','NW','N','NE'];
 let last=performance.now();
 function loop(now){
+  if(needLayout){needLayout=false;layout()}
+  {const ms=now-last;dstat.frames++;if(ms>50)dstat.slow++;dstat.worst=Math.max(dstat.worst,ms)}
   const dt=Math.min(.05,(now-last)/1000);last=now;
   if(state=='play'&&!edOpen)update(dt);
   if(badgeT>=0){badgeT+=dt;if(badgeT>3.7)badgeT=-1}
@@ -839,7 +851,7 @@ function openEditor(){
   ed.cur=Math.min(ed.cur,ed.floors.length-1);edUI();scrollTo(0,0)}
 function closeEditor(){edOpen=false;edEl.hidden=true;document.querySelector('.wrap').hidden=false;
   ov.innerHTML=OV_HOME;ov.hidden=false;if(ready)ov.querySelector('.go').textContent=matchMedia('(pointer:coarse)').matches?'Tap to start':'Click or press Enter';
-  floorsInfo();requestAnimationFrame(layout)}
+  floorsInfo();needLayout=true}
 function edUI(){
   const sel=document.getElementById('edFloor');sel.innerHTML=ed.floors.map((_,i)=>`<option value="${i}">${i+1}</option>`).join('');sel.value=ed.cur;
   const sz=document.getElementById('edSize');if(!sz.options.length)sz.innerHTML=Array.from({length:20},(_,i)=>7+i*2).map(v=>`<option value="${v}">${v} × ${v} (${v*12} ft)</option>`).join('');
@@ -949,11 +961,11 @@ $('edPlay').onclick=()=>{edSave();useMine=true;saveUse();const c=edCur().cells.j
 document.getElementById('openEd2').onclick=e=>{e.preventDefault();openEditor()};
 atlas.addEventListener('load',()=>{if(edOpen)edUI()});
 const OV_HOME=ov.innerHTML;floorsInfo();
-build();state='title';layout();requestAnimationFrame(layout);
+build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v59</div>
+<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v60</div>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
 </html>
