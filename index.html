@@ -340,7 +340,16 @@ function heading(e){
   const hx=back[0]+up[0],hy=back[1]+up[1];
   if(hx*hx+hy*hy<.04)return null;
   return Math.atan2(hx,hy)}
-function onOrient(e){if(e.alpha==null||e.beta==null||e.gamma==null)return;tiltSeen=true;
+// phone -> world rotation (x east, y north, z up) and the floor-level direction you're facing (unit vector)
+let lastOri=null;
+function oriFrame(e){
+  const a=e.alpha*D2R,b=e.beta*D2R,g=e.gamma*D2R,ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),cg=Math.cos(g),sg=Math.sin(g);
+  const R=[[ca*cg-sa*sb*sg,-sa*cb,ca*sg+sa*sb*cg],[sa*cg+ca*sb*sg,ca*cb,sa*sg-ca*sb*cg],[-cb*sg,sb,cb*cg]];
+  const back=[-R[0][2],-R[1][2]],dy=[R[0][1],R[1][1]],dx=[R[0][0],R[1][0]];
+  const o=screenAngle(),up=o==90?dx:o==270?[-dx[0],-dx[1]]:o==180?[-dy[0],-dy[1]]:dy;
+  let hx=back[0]+up[0],hy=back[1]+up[1];const L=Math.hypot(hx,hy);
+  return{R,f:L<.2?null:[hx/L,hy/L]}}
+function onOrient(e){if(e.alpha==null||e.beta==null||e.gamma==null)return;tiltSeen=true;lastOri=oriFrame(e);
   const h=heading(e);if(h==null){lastHead=null;return}
   if(lastHead!=null){let d=h-lastHead;d=Math.atan2(Math.sin(d),Math.cos(d));if(tiltOn)headDelta+=d}
   lastHead=h}
@@ -348,30 +357,43 @@ function setTilt(on,msg){tiltOn=on;lastHead=null;tiltBtn.setAttribute('aria-pres
 // ---- the screen is a portal: push the phone away from you and you move forward as far as the phone moves ----
 // Only DURING a push do we turn the sensor's acceleration into the phone's speed; the player moves at that speed
 // scaled up (a ~25 cm push ≈ 5 ft) and stops the instant the phone stops. Between pushes nothing is tracked, so
-// nothing can drift. Pulling the phone toward you does nothing (yet). On the phone tested, pushing away reads as +z.
-const MOTION_SIGN=1,PUSH_MIN=.8,EASE_MIN=.25,EASE_HOLD=.12,SMOOTH_T=.15,PUSH_MAX_T=4,PORTAL_GAIN=(5/12)/.25;   // quick-push start (m/s²), gentle-start level (m/s², smoothed) held for EASE_HOLD s, smoothing (s), runaway limit (s), squares per metre of phone travel
-let push=null,pull=null,portalV=0,restUntil=0,mbuf=[],gz=null,aS=0,easeT=0;
+// nothing can drift. Pulling the phone toward you does nothing (yet). Movement is measured along the floor in the
+// direction you're facing, whatever the phone's tilt.
+const PUSH_MIN=.8,EASE_MIN=.25,EASE_HOLD=.12,SMOOTH_T=.15,PUSH_MAX_T=4,PORTAL_GAIN=(5/12)/.25;   // quick-push start (m/s²), gentle-start level (m/s², smoothed) held for EASE_HOLD s, smoothing (s), runaway limit (s), squares per metre of phone travel
+let push=null,pull=null,portalV=0,moveDue=0,lastEnd=-1e9,restUntil=0,mbuf=[],gl=null,aS=0,easeT=0,gUp=0,axSign=-1;   // axSign: -1 = flipped sensor (the phone tested); corrected automatically from gravity
 function onMotion(e){
-  if(state!='play'||scan.on||door.open){push=pull=null;portalV=0;return}
-  let az=e.acceleration&&e.acceleration.z;
-  if(az==null){const r=e.accelerationIncludingGravity&&e.accelerationIncludingGravity.z;if(r==null)return;   // no gravity-free reading: remove gravity ourselves
-    gz=gz==null?r:gz*.9+r*.1;az=r-gz}
-  const a=az*MOTION_SIGN,now=performance.now(),dt=Math.min(.05,(e.interval>1?e.interval/1000:e.interval)||.016);   // a: + = away from you
+  if(state!='play'||scan.on||door.open){push=pull=null;portalV=0;moveDue=0;return}
+  const A=e.acceleration,G=e.accelerationIncludingGravity,fr=lastOri;
+  // which way round does this phone report the sensor? At rest the reading with gravity should point UP in the world;
+  // phones that report it pointing down have every axis flipped.
+  if(fr&&G&&G.x!=null){const gw=fr.R[2][0]*G.x+fr.R[2][1]*G.y+fr.R[2][2]*G.z;gUp=gUp*.97+gw*.03;if(Math.abs(gUp)>4)axSign=gUp>0?1:-1}
+  let v3;
+  if(A&&A.x!=null)v3=[A.x,A.y,A.z];
+  else if(G&&G.x!=null){gl=gl?gl.map((q,i)=>q*.9+[G.x,G.y,G.z][i]*.1):[G.x,G.y,G.z];v3=[G.x-gl[0],G.y-gl[1],G.z-gl[2]]}   // remove gravity ourselves
+  else return;
+  v3=v3.map(q=>q*axSign);
+  let fwdA;
+  if(fr&&fr.f){const R=fr.R,wx=R[0][0]*v3[0]+R[0][1]*v3[1]+R[0][2]*v3[2],wy=R[1][0]*v3[0]+R[1][1]*v3[1]+R[1][2]*v3[2];
+    fwdA=wx*fr.f[0]+wy*fr.f[1]}                         // along the floor, in the direction you're facing (up-and-down bounce ignored)
+  else fwdA=-v3[2];                                     // no orientation yet: straight out of the back of the phone
+  const a=fwdA,now=performance.now(),dt=Math.min(.05,(e.interval>1?e.interval/1000:e.interval)||.016);   // a: + = away from you
   aS+=(a-aS)*(1-Math.exp(-dt/SMOOTH_T));                // smoothed reading: cancels the back-and-forth wobble of footsteps
   easeT=Math.abs(aS)>EASE_MIN?(Math.sign(aS)==Math.sign(easeT||aS)?easeT+dt*Math.sign(aS):dt*Math.sign(aS)):0;   // how long it has leaned one way
   mbuf.push({a,dt,t:now});while(mbuf.length&&now-mbuf[0].t>300)mbuf.shift();
   // follow a movement until the phone has (nearly) stopped: speed back under 12% of its peak, or a runaway time limit
   const follow=g=>{g.v+=a*dt;g.t+=dt;g.peak=Math.max(g.peak,Math.abs(g.v));
     return g.v*g.dir<=g.peak*.12||g.t>PUSH_MAX_T};
-  if(push){if(follow(push)){push=null;portalV=0;restUntil=now+150}else portalV=push.v;return}
-  if(pull){if(follow(pull)){pull=null;restUntil=now+150}return}   // a pull: tracked to its end so its stop can't count as a push; no movement (yet)
-  const quick=Math.abs(a)>PUSH_MIN&&now>=restUntil,gentle=Math.abs(easeT)>=EASE_HOLD;   // a sharp push, or a slow steady speed-up such as stepping forward
+  const ended=()=>{restUntil=now+150;lastEnd=now;aS=0;easeT=0};   // a movement is over: the next one starts fresh
+  if(push){if(follow(push)){push=null;portalV=0;ended()}else{portalV=push.v;moveDue+=push.v*PORTAL_GAIN*dt}return}   // distance builds up per sensor reading, not per screen redraw
+  if(pull){if(follow(pull)){pull=null;ended()}return}   // a pull: tracked to its end so its stop can't count as a push; no movement (yet)
+  if(now<restUntil)return;                            // just after a movement: its own slowing-down is not a new movement
+  const quick=Math.abs(a)>PUSH_MIN,gentle=Math.abs(easeT)>=EASE_HOLD;   // a sharp push, or a slow steady speed-up such as stepping forward
   if(!quick&&!gentle)return;
   const dir=quick?Math.sign(a):Math.sign(easeT);let v=0;
-  if(quick)for(let i=mbuf.length-1;i>=0&&mbuf[i].a*dir>.2;i--)v+=mbuf[i].a*mbuf[i].dt;   // include the gentle start of the push
-  else{const since=now-(Math.abs(easeT)+SMOOTH_T)*1000;for(const m of mbuf)if(m.t>=since)v+=m.a*m.dt;if(v*dir<=0)return}   // speed gained over the slow speed-up so far
+  if(quick)for(let i=mbuf.length-1;i>=0&&mbuf[i].a*dir>.2&&mbuf[i].t>lastEnd;i--)v+=mbuf[i].a*mbuf[i].dt;   // include the gentle start of the push
+  else{const since=Math.max(lastEnd,now-(Math.abs(easeT)+SMOOTH_T)*1000);for(const m of mbuf)if(m.t>since)v+=m.a*m.dt;if(v*dir<=0)return}   // speed gained over the slow speed-up so far
   const g={v,t:0,dir,peak:Math.abs(v)};
-  if(dir>0){push=g;portalV=v}else pull=g}
+  if(dir>0){push=g;portalV=v;moveDue+=v*PORTAL_GAIN*dt}else pull=g}
 async function enableTilt(){
   if(typeof DeviceOrientationEvent=='undefined'){setTilt(false,'This browser has no motion sensors. Drag across the view to turn.');return}
   try{if(typeof DeviceOrientationEvent.requestPermission=='function'){const r=await DeviceOrientationEvent.requestPermission();
@@ -450,7 +472,7 @@ function update(dt){
   let f=(keys.ArrowUp||keys.w||keys.W?1:0)-(keys.ArrowDown||keys.s||keys.S?1:0);
   let s=(keys['.']||keys.d||keys.D?1:0)-(keys[',']||keys.a||keys.A?1:0);
   if(f){const kk=Math.exp(-dt*12);mapOX*=kk;mapOY*=kk;if(Math.abs(mapOX)+Math.abs(mapOY)<.15)mapOX=mapOY=0}   // walking forward/back recentres the map
-  if(portalV>0&&!busy){const d=portalV*PORTAL_GAIN*dt,ox=px,oy=py;tryMove(dx*d,dy*d);walk+=Math.hypot(px-ox,py-oy)*5}   // portal movement
+  if(moveDue>0){if(busy)moveDue=0;else{const d=moveDue,ox=px,oy=py;moveDue=0;tryMove(dx*d,dy*d);walk+=Math.hypot(px-ox,py-oy)*5}}   // portal movement owed since the last redraw
   if(f||s){const l=Math.hypot(f,s),ox=px,oy=py;tryMove((dx*f-dy*s)/l*mv,(dy*f+dx*s)/l*mv);walk+=Math.hypot(px-ox,py-oy)*5}
   for(let i=sprites.length-1;i>=0;i--){const sp=sprites[i];
     if(sp.t=='body'&&sp.badge&&Math.hypot(sp.x-px,sp.y-py)<.5){sp.badge=false;got++;score+=100;bag.push(sp.bi);flash=1;toast=1.4;toastMsg='ID BADGE +100';badgeT=badgeT>=0&&badgeT<3.35?Math.min(badgeT,.35):0;if(badgeCur!==sp.bi){badgeCur=sp.bi;badgeDarkLv=-1}}}
