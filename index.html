@@ -47,10 +47,10 @@ h1{font:400 clamp(16px,3vw,24px)/1.2 "Press Start 2P",monospace;margin:4px 0 14p
 @keyframes blink{50%{opacity:0}}
 /* opening screen: backstory rolling up the screen, fading in at the bottom and out at the top */
 .crawl{position:relative;width:min(92%,520px);height:min(46vh,420px);overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 18%,#000 82%,transparent);mask-image:linear-gradient(transparent,#000 18%,#000 82%,transparent)}
-.crawlIn{padding:min(46vh,420px) 0;animation:crawl 110s linear infinite;text-align:left;font:400 clamp(9px,1.6vw,13px)/2 "Press Start 2P",monospace;color:#cfe9e6}
+.crawlIn{padding:min(46vh,420px) 0 0;animation:crawl 41.665s linear infinite;text-align:left;font:400 clamp(9px,1.6vw,13px)/2 "Press Start 2P",monospace;color:#cfe9e6}
 .crawlIn p{margin:0 0 2.2em}.crawlIn i{color:var(--accent);font-style:normal}
 @keyframes crawl{from{transform:translateY(0)}to{transform:translateY(-100%)}}
-@media (prefers-reduced-motion:reduce){.crawlIn{animation-duration:220s}}
+
 .bar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;background:var(--bar);padding:6px;margin-top:6px;border:2px solid var(--bar2)}
 .cell{background:var(--bar2);box-shadow:inset 2px 2px 0 #08164a,inset -2px -2px 0 #3456c8;padding:6px 4px;text-align:center;font-family:"Press Start 2P",monospace}
 .cell small{display:block;font-size:clamp(7px,1.1vw,9px);color:#9fb3ff;margin-bottom:6px}
@@ -248,7 +248,9 @@ function songStart(){if(!ac||!sgL||songNode)return;
   if(songBuf)go();else songData.then(d=>d&&ac.decodeAudioData(d.slice(0),b=>{songBuf=b;go()},()=>{}))}
 function songStop(){if(songNode){try{songNode.stop()}catch(e){}songNode=null}}
 // ---------- opening music ----------
-const introMus=new Audio('intro.mp3');introMus.loop=true;introMus.preload='auto';introMus.setAttribute('playsinline','');
+const introMus=new Audio('intro.mp3');introMus.loop=true;
+let musLastT=0;introMus.addEventListener('timeupdate',()=>{const t=introMus.currentTime;if(t+1<musLastT){const c=document.querySelector('.crawlIn');if(c){c.style.animation='none';void c.offsetWidth;c.style.animation=''}}musLastT=t});   // song looped: start the text again with it
+introMus.preload='auto';introMus.setAttribute('playsinline','');
 let musAC=null,musG=null,musOn=false,musDirect=false;
 function introMusicStart(){if(musOn)return true;musOn=true;
   if(musDirect){introMus.volume=1;introMus.currentTime=0;const p=introMus.play();if(p&&p.catch)p.catch(()=>{musOn=false});return false}
@@ -1279,7 +1281,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v82</div>
+<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v83</div>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
 </html>
