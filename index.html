@@ -214,7 +214,10 @@ for(let y=0;y<TB;y++)for(let x=0;x<TB;x++){const n=hs(x*3.1+y*17.7)-.5,nv=hs(x*.
   const l=1+(hs(x*.53)-.5)*.16+n*.05;boxLEAF[y*TB+x]=pack(Math.min(255,128*l)|0,Math.min(255,134*l)|0,Math.min(255,144*l)|0)}
 const TRIM=pack(96,102,114);
 // inside walls: the brushed-steel elevator photo (256px), once loaded
-const TI=256;let boxIN=null;
+const TI=256;let boxIN=null,boxDOOR=null;
+{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=c.height=TI;const g=c.getContext('2d');g.drawImage(im,0,0,TI,TI);
+  boxDOOR=new Uint32Array(g.getImageData(0,0,TI,TI).data.buffer).map(p=>(p|0xff000000)>>>0)};im.src='elevdoor.jpg'}
+const SEAM=.46;   // where the two door panels meet (fraction down the door photo)
 {const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=c.height=TI;const g=c.getContext('2d');g.drawImage(im,0,0,TI,TI);
   boxIN=new Uint32Array(g.getImageData(0,0,TI,TI).data.buffer).map(p=>(p|0xff000000)>>>0)};im.src='elevin.jpg'}
 // colour of a box face at (u,v) (v=0 top); null where the doors are open
@@ -224,9 +227,11 @@ function boxFace(inner,door,u,v){
   if(v<DV0){if(!inner&&v>.16&&v<.23&&u>.45&&u<.55)return box.open>.05?pack(70,255,120):pack(255,170,40);   // light above the doors
     return v>DV0-.02&&u>.23&&u<.77?TRIM:base[ti]}
   if(u<.25||u>.75)return(u>.23&&u<.77)?TRIM:base[ti];
-  const o=box.open*.25;
-  if(u<.5-o){const lu=(u-.25+o)/.25;return lu>.96?pack(30,32,36):boxLEAF[(Math.min(TB-1,v*TB|0))*TB+Math.min(TB-1,lu*TB|0)]}
-  if(u>.5+o){const lu=(u-.5-o)/.25;return lu<.04?pack(30,32,36):boxLEAF[(Math.min(TB-1,v*TB|0))*TB+Math.min(TB-1,lu*TB|0)]}
+  // two panels meeting at the seam: the top one slides up into the wall above, the bottom one down into the floor
+  const dh=1-DV0,mid=DV0+dh*SEAM,up=box.open*(mid-DV0),dn=box.open*(1-mid),du=(u-.25)/.5;
+  const panel=tv=>boxDOOR?boxDOOR[(Math.min(TI-1,Math.max(0,tv)*TI|0))*TI+Math.min(TI-1,du*TI|0)]:boxLEAF[(Math.min(TB-1,Math.max(0,tv)*TB|0))*TB+Math.min(TB-1,du*TB|0)];
+  if(v<mid-up)return panel((v-DV0+up)/dh);
+  if(v>=mid+dn)return panel((v-DV0-dn)/dh);
   return null}
 const SPRE={lamp:new Uint16Array(T*T).fill(256)};
 {const im=new Image();im.onload=()=>{const n=im.width,c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d');g.drawImage(im,0,0);
@@ -904,12 +909,12 @@ function render(now){
       const perp=side==0?sdx-ddx:sdy-ddy;
       if(inside){inside=false;   // leaving the box: we cross one of its walls from the inside
         let u=side==0?py+perp*ry:px+perp*rx;u-=Math.floor(u);const fdx=side==0?sx:0,fdy=side==1?sy:0,isD=fdx==box.dx&&fdy==box.dy;
-        if(isD&&bFull&&boxFace(true,true,u,.9)==null){over={perp,u,inner:true};continue}
+        if(isD&&bFull&&box.open>0&&u>.25&&u<.75){over={perp,u,inner:true};continue}
         hit=2;hperp=perp;hu=u;hIn=true;hDoor=isD;break}
       if(mx==bx&&my==by){       // reaching the box from outside
         let u=side==0?py+perp*ry:px+perp*rx;u-=Math.floor(u);const fdx=side==0?-sx:0,fdy=side==1?-sy:0,isD=fdx==box.dx&&fdy==box.dy;
         if(!bFull){if(!part)part={perp,u,door:isD};continue}
-        if(isD&&boxFace(false,true,u,.9)==null){over={perp,u,inner:false};inside=true;continue}
+        if(isD&&box.open>0&&u>.25&&u<.75){over={perp,u,inner:false};inside=true;continue}
         hit=2;hperp=perp;hu=u;hIn=false;hDoor=isD;break}
       if(map[my][mx]){hit=map[my][mx]==9?3:1;hperp=perp;break}}
     if(hit==1&&!over&&!part&&!inDesert){
@@ -935,7 +940,7 @@ function render(now){
     if(hit==1){const perp=hperp;seen[my*N+mx]=1;zb[x]=perp;wallColumn(x,perp,mx,my,side,rx,ry,exitTex,fr)}
     else if(hit==2){zb[x]=hperp;faceColumn(x,hperp,hu,hIn,hDoor,0,1,1)}
     else zb[x]=1e9;
-    if(over)faceColumn(x,over.perp,over.u,over.inner,true,1-DV0,1,1);              // the wall above the doorway
+    if(over)faceColumn(x,over.perp,over.u,over.inner,true,0,1,1);                  // the door wall over the view through it (open part left clear)
     if(part){zb[x]=Math.min(zb[x],part.perp);faceColumn(x,part.perp,part.u,false,part.door,0,box.h,box.h)}}   // the box rising out of the sand
   // sprites
   const inv=1/(pX*dY-dX*pY);
@@ -1301,7 +1306,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v91</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v92</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
