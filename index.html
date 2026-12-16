@@ -549,7 +549,7 @@ function drawCal(now){const G='#4dff8a',S=Math.min(W*.55,H*.42),cx=W/2,cy=H*.36,
     let el=0,roll=0;if(lastOri){const Rm=lastOri.R;el=Math.asin(Math.max(-1,Math.min(1,-Rm[2][2])));roll=-Math.atan2(Rm[2][0],Rm[2][1])}
     const AX=1.8,cl=v=>Math.max(-1.2,Math.min(1.2,v*AX));calView.el+=(cl(el)-calView.el)*.35;calView.roll+=(cl(roll)-calView.roll)*.35;   // exaggerated so small tilts show
     const ps=cal&&cal.pos?cal.pos:[0,0,0],K=S*22,lim=v=>Math.max(-S*.6,Math.min(S*.6,v));
-    const mx=lim(ps[0]*K),my=lim(-ps[1]*K),mz=lim(-ps[2]*K*1.5),fo=S*2.6;
+    const mx=0,my=0,mz=lim(-ps[2]*K*1.5),fo=S*2.6;
     const cr=Math.cos(calView.roll),sr=Math.sin(calView.roll),cp=Math.cos(calView.el),sp=Math.sin(calView.el);
     const pr=(x,y)=>{let X=x*cr-y*sr,Y=x*sr+y*cr;const Z=Y*sp+mz;Y=Y*cp;const q=fo/Math.max(fo*.3,fo+Z);return[icx+(X+mx)*q,icy+(Y+my)*q]};
     const Q=[pr(-iw/2,-ih/2),pr(iw/2,-ih/2),pr(iw/2,ih/2),pr(-iw/2,ih/2)];
@@ -1057,7 +1057,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v68</div>
+<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v69</div>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
 </html>
