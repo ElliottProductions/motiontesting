@@ -39,6 +39,12 @@ h1{font:400 clamp(16px,3vw,24px)/1.2 "Press Start 2P",monospace;margin:4px 0 14p
 .ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;background:rgba(0,0,0,.72);font:400 clamp(10px,1.8vw,15px)/1.8 "Press Start 2P",monospace;cursor:pointer;padding:16px}
 .ov b{font-weight:400;color:var(--accent);font-size:clamp(14px,3vw,26px)}
 .ov[hidden]{display:none}
+/* opening screen: backstory rolling up the screen, fading in at the bottom and out at the top */
+.crawl{position:relative;width:min(92%,520px);height:min(46vh,420px);overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 18%,#000 82%,transparent);mask-image:linear-gradient(transparent,#000 18%,#000 82%,transparent)}
+.crawlIn{padding:min(46vh,420px) 0;animation:crawl 110s linear infinite;text-align:left;font:400 clamp(9px,1.6vw,13px)/2 "Press Start 2P",monospace;color:#cfe9e6}
+.crawlIn p{margin:0 0 2.2em}.crawlIn i{color:var(--accent);font-style:normal}
+@keyframes crawl{from{transform:translateY(0)}to{transform:translateY(-100%)}}
+@media (prefers-reduced-motion:reduce){.crawlIn{animation-duration:220s}}
 .bar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;background:var(--bar);padding:6px;margin-top:6px;border:2px solid var(--bar2)}
 .cell{background:var(--bar2);box-shadow:inset 2px 2px 0 #08164a,inset -2px -2px 0 #3456c8;padding:6px 4px;text-align:center;font-family:"Press Start 2P",monospace}
 .cell small{display:block;font-size:clamp(7px,1.1vw,9px);color:#9fb3ff;margin-bottom:6px}
@@ -83,7 +89,7 @@ kbd{font:12px/1 monospace;background:#22252e;border:1px solid #3a3e4a;border-bot
     <div class="view">
       <canvas id="c" width="640" height="320"></canvas>
       <div class="vpad" id="vpad"><div class="stick" role="button" aria-label="Move: press to walk forward, swipe down to walk back"><div class="knob"></div></div></div>
-      <div class="ov" id="ov"><b>Είδωλα</b><div>Collect ID badges from the people<br>lying on the floor, then find the<br>card scanner by the elevator.<br>Only some badges open it.</div><div class="go" style="color:var(--accent)">Loading wall textures…</div><div class="ovbtns"><button id="openEd" type="button">Floor editor</button></div><div id="floorsInfo"></div></div>
+      <div class="ov" id="ov"><b>Είδωλα</b><div class="crawl"><div class="crawlIn"><p>In the winter of 1987 the Hellenic Data Authority sealed the lower floors of its archive beneath Piraeus. The official reason was a coolant leak. The night shift was never asked to leave.</p><p>For thirty years the racks went on humming in the dark, holding every record the state had ever made of its people: births, debts, confessions, the shapes of faces. Somewhere in those machines the records began to keep each other company.</p><p>The engineers called them <i>eidola</i>, images. Faces that surfaced on the ceiling screens and spoke in voices no one had recorded. Badges that opened doors for people who had been dead for years.</p><p>You were sent down with a handheld SYS-80 and a single instruction: reach the elevator and come back up. The crews before you made it as far as the floor. They are still there, holding the cards that let them in.</p><p>Take their badges. Find the scanner by the elevator. Some of the faces on those cards still belong to the building, and only they can open the way out. Do not stay long. The hum gets louder the longer you listen.</p></div></div><div class="go" style="color:var(--accent)">Loading wall textures…</div><div class="ovbtns"><button id="openEd" type="button">Floor editor</button></div><div id="floorsInfo"></div></div>
     </div>
     <div class="bar">
       <div class="cell"><small>FLOOR</small><span id="hFloor">1</span></div>
@@ -168,7 +174,7 @@ atlas.onload=()=>{const c=document.createElement('canvas');c.width=TW;c.height=T
   const g=c.getContext('2d');g.drawImage(atlas,0,0);
   const all=new Uint32Array(g.getImageData(0,0,TW,c.height).data.buffer);
   for(let id=1;id<=NWALL;id++)TEX[id]=[0,1].map(f=>{const o=((id-1)*2+f)*TW*TW,a=all.slice(o,o+TW*TW);return[a,shade(a),emis(a)]});
-  ready=true;ov.querySelector('.go').textContent='Click or press Enter'};
+  ready=true;goText()};
 atlas.onerror=()=>{ov.querySelector('.go').textContent='Could not load wall textures'};
 atlas.src='atlas.jpg';
 function lampS(x,y){
@@ -193,6 +199,17 @@ const BEZEL=pack(20,21,26);
 const vid=document.createElement('video');vid.loop=true;vid.playsInline=true;vid.setAttribute('playsinline','');vid.preload='auto';
 let wantPlay=false,ac=null,gL=null,gR=null,humG=null,hear={feet:Infinity,n:0,vol:0,L:50,R:50};
 fetch('screen.mp4').then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>{vid.src=URL.createObjectURL(b);if(wantPlay)vid.play().catch(()=>{})}).catch(()=>{vid.src='screen.mp4';if(wantPlay)vid.play().catch(()=>{})});
+// ---------- opening music ----------
+const introMus=new Audio('intro.mp3');introMus.loop=true;introMus.preload='auto';introMus.setAttribute('playsinline','');
+let musAC=null,musG=null,musOn=false;
+function introMusicStart(){if(musOn)return true;musOn=true;
+  try{if(!musAC){const AC=window.AudioContext||window.webkitAudioContext;musAC=new AC();musG=musAC.createGain();musG.gain.value=.9;
+      musAC.createMediaElementSource(introMus).connect(musG);musG.connect(musAC.destination)}
+    if(musAC.state=='suspended')musAC.resume();musG.gain.cancelScheduledValues(musAC.currentTime);musG.gain.setValueAtTime(.9,musAC.currentTime)}catch(e){}
+  introMus.currentTime=0;const p=introMus.play();if(p&&p.catch)p.catch(()=>{musOn=false});return false}
+function introMusicFade(){if(!musOn)return;musOn=false;
+  try{const t=musAC.currentTime;musG.gain.cancelScheduledValues(t);musG.gain.setValueAtTime(musG.gain.value,t);musG.gain.linearRampToValueAtTime(0,t+1.8)}catch(e){}
+  setTimeout(()=>{if(!musOn)introMus.pause()},1900)}
 function startAV(){wantPlay=true;
   try{if(!ac){const AC=window.AudioContext||window.webkitAudioContext;ac=new AC();
     const src=ac.createMediaElementSource(vid),mg=ac.createChannelMerger(2);
@@ -319,7 +336,11 @@ addEventListener('keydown',e=>{if(edOpen||/^(INPUT|TEXTAREA|SELECT)$/.test(e.tar
 addEventListener('keyup',e=>{keys[e.key]=false});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
 const ov=document.getElementById('ov');
-ov.addEventListener('click',e=>{const b=e.target.closest('button');if(b){e.stopPropagation();if(b.id=='openEd')openEditor();else if(b.id=='useRandom'){useMine=!useMine;saveUse();floorsInfo()}return}start()});
+ov.addEventListener('click',e=>{const b=e.target.closest('button');if(b){e.stopPropagation();introMusicStart();if(b.id=='openEd')openEditor();else if(b.id=='useRandom'){useMine=!useMine;saveUse();floorsInfo()}return}
+  if(state=='title'&&ready&&!musHeard){musHeard=true;introMusicStart();goText();return}   // first tap: sound on (phones need a tap first)
+  start()});
+let musHeard=false;
+function goText(){const g=ov.querySelector('.go');if(g&&ready)g.textContent=musHeard?(matchMedia('(pointer:coarse)').matches?'Tap to start':'Click or press Enter'):'Tap for sound';}
 for(const b of document.querySelectorAll('#pad button[data-k],#vpad button[data-k]')){const k=b.dataset.k;
   b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true;if(state!='play')start()});
   for(const ev of['pointerup','pointerleave','pointercancel'])b.addEventListener(ev,()=>keys[k]=false)}
@@ -507,7 +528,7 @@ function layout(){
   setRes(w,h,Math.round(w*.76))}
 let needLayout=false;addEventListener('resize',()=>{needLayout=true});addEventListener('orientationchange',()=>setTimeout(()=>{needLayout=true},250));
 cv.addEventListener('contextlost',()=>dstat.lost++);
-function start(){if(!ready||state=='cal')return;const phone=matchMedia('(pointer:coarse)').matches;
+function start(){if(!ready||state=='cal')return;introMusicFade();const phone=matchMedia('(pointer:coarse)').matches;
   if(state!='play'&&!tiltOn&&!tiltSeen&&phone)enableTilt();if(state=='done')floor++;
   if(state!='play'){build();ov.hidden=true;pitch0=calDone?pitch0:null;pitch=0;mapFit={ok:false};   // after the scan, 'level' stays as upright
     if(phone&&!calDone){state='cal';cal={t:0,win:[],hold:0,doneT:-1}}else{state='play';t0=performance.now()}}
@@ -942,7 +963,7 @@ function openEditor(){
   ed.floors=myFloors.length?myFloors.map(toEdit):[edGen(23,true)];if(!myFloors.length)edSave();
   ed.cur=Math.min(ed.cur,ed.floors.length-1);edUI();scrollTo(0,0)}
 function closeEditor(){edOpen=false;edEl.hidden=true;document.querySelector('.wrap').hidden=false;
-  ov.innerHTML=OV_HOME;ov.hidden=false;if(ready)ov.querySelector('.go').textContent=matchMedia('(pointer:coarse)').matches?'Tap to start':'Click or press Enter';
+  ov.innerHTML=OV_HOME;ov.hidden=false;goText();if(musHeard)introMusicStart();
   floorsInfo();needLayout=true}
 function edUI(){
   const sel=document.getElementById('edFloor');sel.innerHTML=ed.floors.map((_,i)=>`<option value="${i}">${i+1}</option>`).join('');sel.value=ed.cur;
@@ -1057,7 +1078,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v70</div>
+<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v71</div>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
 </html>
