@@ -24,9 +24,8 @@ Playing on a phone:
   around by physically turning with the phone: turn 90 degrees and the view turns
   90 degrees. On a phone, dragging across the view does not turn you (it only
   does if motion access is blocked or declined).
-  Move the phone: pushing it away from you moves you forward and pulling it
-  toward you moves you back, only while the phone is moving (slower = slower;
-  a steady glide keeps you moving). Touch the stick to clear any drift.
+  Push the phone away from you to take a step: you walk forward one square
+  (12 ft) at normal walking speed. Pulling the phone toward you does nothing.
   Move with the stick: press it to walk forward, swipe down on it to walk
   backward (swipe up to go forward again), let go to stop. Held upright the
   phone shows a tall view; sideways adds step-left/right buttons.

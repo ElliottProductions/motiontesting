@@ -345,25 +345,21 @@ function onOrient(e){if(e.alpha==null||e.beta==null||e.gamma==null)return;tiltSe
   if(lastHead!=null){let d=h-lastHead;d=Math.atan2(Math.sin(d),Math.cos(d));if(tiltOn)headDelta+=d}
   lastHead=h}
 function setTilt(on,msg){tiltOn=on;lastHead=null;tiltBtn.setAttribute('aria-pressed',on);tiltBtn.innerHTML=on?'LOOK<br>ON':'LOOK<br>OFF';if(msg)tiltMsg.textContent=msg}
-// ---- move the phone to move: you travel forward/back only while the phone itself is moving forward/back ----
-// Push the phone away from you = forward. (Phones disagree on the sign of z; MOTION_SIGN sets which way counts as forward.)
-// We integrate that into the phone's speed (with a small leak so sensor drift dies out); the player moves at a
-// matching speed and stops the moment the phone's movement stops. No glide, no easing.
-const MOTION_SIGN=1;   // on the phone tested, pushing the phone away reads as +z (opposite to the spec's description), so no flip
-const MOVE_GAIN=5,MOVE_MAX=4.5;   // squares/s per m/s of phone speed. No cutoffs: every movement counts, slow = slow, a steady glide keeps you moving
-let phoneV=0,gz=null,mdir=0,brake=0;   // phone speed (m/s, + = away from you), the direction it's moving, and "still braking" (sign of the braking jolt)
+// ---- phone push = take a step: pushing the phone away from your body walks you forward ONE square ----
+// A push only triggers the step: you always walk at the normal walking speed (same as the stick), and stop
+// after one square (12 ft) or at a wall. Pulling the phone toward you does nothing (yet), and neither does the
+// bounce at the end of a pull. On the phone tested, pushing away reads as +z.
+const MOTION_SIGN=1,PUSH_MIN=2.5,PULL_GUARD=400,STEP_REST=250,WALK_SPEED=3;   // m/s², ms, ms, squares/s
+let stepLeft=0,stepLock=0,lastPull=-1e9,gz=null;
 function onMotion(e){
-  if(state!='play'){phoneV=0;mdir=0;brake=0;return}
+  if(state!='play'){stepLeft=0;return}
   let az=e.acceleration&&e.acceleration.z;
   if(az==null){const r=e.accelerationIncludingGravity&&e.accelerationIncludingGravity.z;if(r==null)return;   // no gravity-free reading: remove gravity ourselves
     gz=gz==null?r:gz*.9+r*.1;az=r-gz}
-  const dt=Math.min(.05,(e.interval>1?e.interval/1000:e.interval)||.016);
-  const a=az*MOTION_SIGN;                               // + = accelerating away from you (forward)
-  if(brake){if(a==0||Math.sign(a)!=brake){brake=0;mdir=0}else{phoneV=0;return}}   // still in the stopping jolt: stay stopped, never reverse
-  phoneV+=a*dt;                                         // speed holds steady while the phone glides at a steady pace
-  if(!mdir&&phoneV)mdir=Math.sign(phoneV);
-  if(mdir&&phoneV*mdir<=0){phoneV=0;brake=-mdir}}     // the push (or pull) has been braked to a stop
-const phoneSpeed=()=>phoneV;
+  const a=az*MOTION_SIGN,now=performance.now();       // + = accelerating away from you
+  if(a<-PUSH_MIN)lastPull=now;                         // a pull toward you (or the stop at the end of a push)
+  if(stepLeft>0||now<stepLock)return;                  // already stepping, or just finished
+  if(a>PUSH_MIN&&now-lastPull>PULL_GUARD)stepLeft=1}   // a push away (not the bounce after a pull): one square
 async function enableTilt(){
   if(typeof DeviceOrientationEvent=='undefined'){setTilt(false,'This browser has no motion sensors. Drag across the view to turn.');return}
   try{if(typeof DeviceOrientationEvent.requestPermission=='function'){const r=await DeviceOrientationEvent.requestPermission();
@@ -400,8 +396,7 @@ for(const b of document.querySelectorAll('#vpad button'))b.addEventListener('poi
 for(const st of document.querySelectorAll('.stick')){
   let id=null,mode=0,ext=0;
   const set=m=>{mode=m;keys.ArrowUp=m==1;keys.ArrowDown=m==-1;st.classList.toggle('fwd',m==1);st.classList.toggle('back',m==-1)};
-  st.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();if(state!='play')start();phoneV=0;mdir=0;brake=0;   // touching the stick also clears any phone-motion drift
-   
+  st.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();if(state!='play')start();
     id={y:e.clientY};ext=0;try{st.setPointerCapture(e.pointerId)}catch(_){}set(1)});
   st.addEventListener('pointermove',e=>{if(!id)return;const dy=e.clientY-id.y;
     if(mode==1){ext=Math.min(ext,dy);if(dy>ext+14){set(-1);ext=dy}}      // swiped down
@@ -443,7 +438,10 @@ function update(dt){
   let f=(keys.ArrowUp||keys.w||keys.W?1:0)-(keys.ArrowDown||keys.s||keys.S?1:0);
   let s=(keys['.']||keys.d||keys.D?1:0)-(keys[',']||keys.a||keys.A?1:0);
   if(f){const kk=Math.exp(-dt*12);mapOX*=kk;mapOY*=kk;if(Math.abs(mapOX)+Math.abs(mapOY)<.15)mapOX=mapOY=0}   // walking forward/back recentres the map
-  if(phoneSpeed()&&!busy){const v=Math.max(-MOVE_MAX,Math.min(MOVE_MAX,phoneSpeed()*MOVE_GAIN)),ox=px,oy=py;tryMove(dx*v*dt,dy*v*dt);walk+=Math.hypot(px-ox,py-oy)*5}
+  if(stepLeft>0){                                     // a phone-push step: normal walking speed, one square at most
+    if(busy)stepLeft=0;else{const d=Math.min(stepLeft,WALK_SPEED*dt),ox=px,oy=py;tryMove(dx*d,dy*d);const moved=Math.hypot(px-ox,py-oy);walk+=moved*5;
+      stepLeft-=d;if(moved<d*.5)stepLeft=0;           // walked into a wall
+      if(stepLeft<=0){stepLeft=0;stepLock=performance.now()+STEP_REST}}}
   if(f||s){const l=Math.hypot(f,s),ox=px,oy=py;tryMove((dx*f-dy*s)/l*mv,(dy*f+dx*s)/l*mv);walk+=Math.hypot(px-ox,py-oy)*5}
   for(let i=sprites.length-1;i>=0;i--){const sp=sprites[i];
     if(sp.t=='body'&&sp.badge&&Math.hypot(sp.x-px,sp.y-py)<.5){sp.badge=false;got++;score+=100;bag.push(sp.bi);flash=1;toast=1.4;toastMsg='ID BADGE +100';badgeT=badgeT>=0&&badgeT<3.35?Math.min(badgeT,.35):0;if(badgeCur!==sp.bi){badgeCur=sp.bi;badgeDarkLv=-1}}}
