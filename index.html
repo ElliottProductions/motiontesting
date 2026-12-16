@@ -349,7 +349,7 @@ function setTilt(on,msg){tiltOn=on;lastHead=null;tiltBtn.setAttribute('aria-pres
 // A push only triggers the step: you always walk at the normal walking speed (same as the stick), and stop
 // after one square (12 ft) or at a wall. Pulling the phone toward you does nothing (yet), and neither does the
 // bounce at the end of a pull. On the phone tested, pushing away reads as +z.
-const MOTION_SIGN=1,PUSH_MIN=2.5,PULL_GUARD=400,STEP_REST=250,WALK_SPEED=3;   // m/s², ms, ms, squares/s
+const MOTION_SIGN=1,PUSH_MIN=1.5,PULL_GUARD=400,STEP_REST=250,WALK_SPEED=3;   // m/s², ms, ms, squares/s
 let stepLeft=0,stepLock=0,lastPull=-1e9,gz=null;
 function onMotion(e){
   if(state!='play'){stepLeft=0;return}
