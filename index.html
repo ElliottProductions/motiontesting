@@ -201,13 +201,15 @@ let wantPlay=false,ac=null,gL=null,gR=null,humG=null,hear={feet:Infinity,n:0,vol
 fetch('screen.mp4').then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>{vid.src=URL.createObjectURL(b);if(wantPlay)vid.play().catch(()=>{})}).catch(()=>{vid.src='screen.mp4';if(wantPlay)vid.play().catch(()=>{})});
 // ---------- opening music ----------
 const introMus=new Audio('intro.mp3');introMus.loop=true;introMus.preload='auto';introMus.setAttribute('playsinline','');
-let musAC=null,musG=null,musOn=false;
+let musAC=null,musG=null,musOn=false,musDirect=false;
 function introMusicStart(){if(musOn)return true;musOn=true;
+  if(musDirect){introMus.volume=1;introMus.currentTime=0;const p=introMus.play();if(p&&p.catch)p.catch(()=>{musOn=false});return false}
   try{if(!musAC){const AC=window.AudioContext||window.webkitAudioContext;musAC=new AC();musG=musAC.createGain();musG.gain.value=.9;
       musAC.createMediaElementSource(introMus).connect(musG);musG.connect(musAC.destination)}
     if(musAC.state=='suspended')musAC.resume();musG.gain.cancelScheduledValues(musAC.currentTime);musG.gain.setValueAtTime(.9,musAC.currentTime)}catch(e){}
   introMus.currentTime=0;const p=introMus.play();if(p&&p.catch)p.catch(()=>{musOn=false});return false}
 function introMusicFade(){if(!musOn)return;musOn=false;
+  if(musDirect){let v=1;const iv=setInterval(()=>{v-=.05;if(v<=0||musOn){clearInterval(iv);if(!musOn)introMus.pause();introMus.volume=1}else introMus.volume=v},90);return}
   try{const t=musAC.currentTime;musG.gain.cancelScheduledValues(t);musG.gain.setValueAtTime(musG.gain.value,t);musG.gain.linearRampToValueAtTime(0,t+1.8)}catch(e){}
   setTimeout(()=>{if(!musOn)introMus.pause()},1900)}
 function startAV(){wantPlay=true;
@@ -340,6 +342,7 @@ ov.addEventListener('click',e=>{const b=e.target.closest('button');if(b){e.stopP
   if(state=='title'&&ready&&!musHeard){musHeard=true;introMusicStart();goText();return}   // first tap: sound on (phones need a tap first)
   start()});
 let musHeard=false;
+{const p=introMus.play();if(p&&p.then)p.then(()=>{musDirect=true;musOn=true;musHeard=true;goText()}).catch(()=>{})}   // blocked on most phones until a tap
 function goText(){const g=ov.querySelector('.go');if(g&&ready)g.textContent=musHeard?(matchMedia('(pointer:coarse)').matches?'Tap to start':'Click or press Enter'):'Tap for sound';}
 for(const b of document.querySelectorAll('#pad button[data-k],#vpad button[data-k]')){const k=b.dataset.k;
   b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true;if(state!='play')start()});
@@ -1078,7 +1081,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v71</div>
+<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v72</div>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
 </html>
