@@ -303,7 +303,8 @@ function updateAudio(){
   if(humG)humG.gain.setTargetAtTime(state=='play'&&!inDesert?HUM:0,ac.currentTime,.25);   // steady hum everywhere in the data hall (no ducking near screens); none in the desert
   {let sl=0,sr=0;   // the song: one source, same loudness and left/right rules as a ceiling screen
    if(inDesert&&songAt&&state=='play'){const ft=Math.hypot(songAt.x-px,songAt.y-py,.2)*FT;
-     if(ft<HEAR_FT){const vol=(ft<=MAIN_FT?1-ft/MAIN_FT*.92:.08*(1-(ft-MAIN_FT)/(HEAR_FT-MAIN_FT)))*songFade,p=ft<3?0:Math.sin(Math.atan2(songAt.y-py,songAt.x-px)-ang);
+     // close up: like a screen (8% at 55 ft); further out it keeps carrying, fading slowly but never below a faint 3%
+     {const vol=(ft<=MAIN_FT?1-ft/MAIN_FT*.92:.03+.05*Math.exp(-(ft-MAIN_FT)/300))*songFade,p=ft<3?0:Math.sin(Math.atan2(songAt.y-py,songAt.x-px)-ang);
        const R=.5+(panMax(ft)/100-.5)*p,L=1-R,m=Math.max(L,R);sl=vol*L/m;sr=vol*R/m}}
    if(sgL){const t=ac.currentTime;sgL.gain.setTargetAtTime(sl,t,.05);sgR.gain.setTargetAtTime(sr,t,.05)}else songEl.volume=Math.max(sl,sr)}
   const sum=Lt+Rt||1;hear={feet:near,n,vol:Math.max(Lt,Rt),L:Math.round(Lt/sum*100),R:Math.round(Rt/sum*100)}}
@@ -1268,7 +1269,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v75</div>
+<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v76</div>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
 </html>
