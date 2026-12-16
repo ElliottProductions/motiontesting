@@ -513,7 +513,7 @@ function start(){if(!ready||state=='cal')return;const phone=matchMedia('(pointer
     if(phone&&!calDone){state='cal';cal={t:0,win:[],hold:0,doneT:-1}}else{state='play';t0=performance.now()}}
   startAV()}
 // ---------- the scan screen: hold the phone upright and still so its sensor offset can be measured ----------
-const CAL_HOLD=1,CAL_WIN=.8;
+const CAL_HOLD=1,CAL_WIN=.8,calImg=new Image();calImg.src='calhand.jpg';
 function calSample(v3){if(!cal||cal.doneT>=0)return;const now=performance.now();
   cal.win.push({v:v3,t:now});while(cal.win.length&&now-cal.win[0].t>CAL_WIN*1000)cal.win.shift();
   if(cal.win.length<10||now-cal.win[0].t<CAL_WIN*900){cal.hold=0;return}
@@ -533,24 +533,15 @@ function drawCal(now){const G='#4dff8a',S=Math.min(W*.55,H*.42),cx=W/2,cy=H*.36,
   ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.fillStyle='#020604';ctx.fillRect(0,0,W,H);
   const P=(x,y)=>[cx+x*S,cy+y*S];
   ctx.save();ctx.strokeStyle=G;ctx.lineJoin=ctx.lineCap='round';ctx.shadowColor=G;ctx.globalAlpha=fl;
-  const path=(f,w,b)=>{ctx.lineWidth=w;ctx.shadowBlur=b;ctx.beginPath();f();ctx.stroke()};
-  const mv=(x,y)=>ctx.moveTo(...P(x,y)),ln=(x,y)=>ctx.lineTo(...P(x,y)),qc=(a,b,x,y)=>ctx.quadraticCurveTo(...P(a,b),...P(x,y));
-  const rr=(x0,y0,x1,y1,r)=>{const[a,b]=P(x0,y0),[c,d]=P(x1,y1);ctx.roundRect(a,b,c-a,d-b,r*S)};
-  const shape=()=>{
-    rr(-.28,-.66,.28,.44,.07);rr(-.23,-.58,.23,.3,.03);                                // the phone and its screen
-    mv(-.05,.37);ln(.05,.37);                                                           // home button slot
-    mv(-.3,.42);qc(-.37,.25,-.35,.05);qc(-.34,-.06,-.29,-.06);qc(-.25,-.05,-.26,.06);   // thumb up the left edge
-    for(let i=0;i<4;i++){const y=-.24+i*.12;mv(.28,y);qc(.4,y+.005,.39,y+.06);qc(.38,y+.115,.28,y+.12)}   // fingers round the right edge
-    mv(-.3,.42);qc(-.33,.62,-.26,.78);ln(-.25,.88);                                     // palm and wrist
-    mv(.28,.24);qc(.4,.4,.33,.66);qc(.3,.75,.31,.88);
-    mv(-.24,.5);qc(.02,.6,.22,.52)};
-  path(shape,Math.max(1.5,S*.012),S*.06);path(shape,Math.max(1,S*.006),S*.015);
-  if(cal&&cal.doneT<0){const k=(now/900)%1,y=-.58+k*.88;ctx.save();ctx.beginPath();rr(-.23,-.58,.23,.3,.03);ctx.clip();   // scan sweep
-    ctx.globalAlpha=fl*.55;ctx.fillStyle=G;ctx.shadowBlur=S*.05;const[a,b]=P(-.23,y);ctx.fillRect(a,b,.46*S,S*.012);ctx.restore()}
+  // the hand-and-phone picture (phone green, hand orange), glowing; added on top of the dark screen
+  const ih=S*1.65,iw=ih*530/675,ix=cx-iw/2,iy=cy-S*.75;
+  if(calImg.complete&&calImg.naturalWidth){ctx.globalCompositeOperation='lighter';ctx.globalAlpha=fl;ctx.drawImage(calImg,ix,iy,iw,ih);ctx.globalCompositeOperation='source-over'}
+  if(cal&&cal.doneT<0){const sx0=ix+iw*123/530,sy0=iy+ih*92/675,sw0=iw*210/530,sh0=ih*362/675,k=(now/900)%1;   // scan sweep down the phone's screen
+    ctx.globalAlpha=fl*.55;ctx.fillStyle=G;ctx.shadowBlur=S*.05;ctx.fillRect(sx0+2,sy0+k*(sh0-S*.012),sw0-4,S*.012)}
   const done=cal&&cal.doneT>=0,fs=Math.max(8,Math.min(W*.034,H*.03));
   const txt=(t,y,sz,a=1)=>{ctx.globalAlpha=fl*a;ctx.font=`${sz}px 'Press Start 2P',monospace`;ctx.textAlign='center';ctx.fillStyle=G;ctx.shadowBlur=sz*.8;ctx.fillText(t,cx,y)};
   const cjk=(t,y,sz,a=1)=>{ctx.globalAlpha=fl*a;ctx.font=`${Math.round(sz*1.25)}px 'PingFang SC','Noto Sans SC','Noto Sans CJK SC','Microsoft YaHei',sans-serif`;ctx.textAlign='center';ctx.fillStyle=G;ctx.shadowBlur=sz*.8;ctx.fillText(t,cx,y)};
-  const ty=Math.min(cy+S*.88+fs*3,H-fs*9);
+  const ty=Math.min(cy+S*.9+fs*3,H-fs*9);
   if(!done){txt('HOLD YOUR PHONE',ty,fs);txt('UPRIGHT AND STILL',ty+fs*1.9,fs);cjk('请竖直握住手机，保持不动',ty+fs*4.2,fs,.85);
     const k=cal?Math.min(1,cal.hold/CAL_HOLD):0,bw=W*.5,bx=cx-bw/2,by=ty+fs*5.6;ctx.globalAlpha=fl;ctx.lineWidth=1.5;ctx.shadowBlur=fs;
     ctx.strokeRect(bx,by,bw,fs*1.2);ctx.fillStyle=G;ctx.fillRect(bx+3,by+3,(bw-6)*k,fs*1.2-6);
@@ -1047,7 +1038,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v65</div>
+<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v66</div>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
 </html>
