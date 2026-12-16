@@ -561,7 +561,7 @@ function drawCal(now){const G='#4dff8a',S=Math.min(W*.55,H*.42),cx=W/2,cy=H*.36,
   const txt=(t,y,sz,a=1)=>{ctx.globalAlpha=fl*a;ctx.font=`${sz}px 'Press Start 2P',monospace`;ctx.textAlign='center';ctx.fillStyle=G;ctx.shadowBlur=sz*.8;ctx.fillText(t,cx,y)};
   const cjk=(t,y,sz,a=1)=>{ctx.globalAlpha=fl*a;ctx.font=`${Math.round(sz*1.25)}px 'PingFang SC','Noto Sans SC','Noto Sans CJK SC','Microsoft YaHei',sans-serif`;ctx.textAlign='center';ctx.fillStyle=G;ctx.shadowBlur=sz*.8;ctx.fillText(t,cx,y)};
   const ty=Math.min(cy+S*.9+fs*3,H-fs*9);
-  if(!done){txt('HOLD YOUR PHONE',ty,fs);txt('UPRIGHT AND STILL',ty+fs*1.9,fs);cjk('请竖直握住手机，保持不动',ty+fs*4.2,fs,.85);
+  if(!done){txt('HOLD YOUR DEVICE',ty,fs);txt('UPRIGHT AND STILL',ty+fs*1.9,fs);cjk('请竖直握住手机，保持不动',ty+fs*4.2,fs,.85);
     const k=cal?Math.min(1,cal.hold/CAL_HOLD):0,bw=W*.5,bx=cx-bw/2,by=ty+fs*5.6;ctx.globalAlpha=fl;ctx.lineWidth=1.5;ctx.shadowBlur=fs;
     ctx.strokeRect(bx,by,bw,fs*1.2);ctx.fillStyle=G;ctx.fillRect(bx+3,by+3,(bw-6)*k,fs*1.2-6);
     const hint=!cal||cal.up==null?'':!cal.up?'TILT IT UPRIGHT':!cal.ok?'HOLD STILL...':'SCANNING';
@@ -1057,7 +1057,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v69</div>
+<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v70</div>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
 </html>
