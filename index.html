@@ -360,10 +360,10 @@ function onOrient(e){if(e.alpha==null||e.beta==null||e.gamma==null)return;tiltSe
 function setTilt(on,msg){tiltOn=on;lastHead=null;tiltBtn.setAttribute('aria-pressed',on);tiltBtn.innerHTML=on?'LOOK<br>ON':'LOOK<br>OFF';if(msg)tiltMsg.textContent=msg}
 // ---- the screen is a portal: push the phone away from you and you move forward as far as the phone moves ----
 // Only DURING a push do we turn the sensor's acceleration into the phone's speed; the player moves at that speed
-// scaled up (a ~25 cm push ≈ 5 ft) and stops the instant the phone stops. Between pushes nothing is tracked, so
+// scaled up (a ~25 cm push ≈ 2.5 ft) and stops the instant the phone stops. Between pushes nothing is tracked, so
 // nothing can drift. Pulling the phone toward you from a still start moves you back the same way. Movement is measured along the floor in the
 // direction you're facing, whatever the phone's tilt.
-const PUSH_MIN=.8,EASE_MIN=.25,EASE_HOLD=.12,SMOOTH_T=.15,STILL_E=.35,STILL_T=.3,PUSH_MAX_T=60,TURN_RATE=1,PULL_MAX_T=1,PULL_MOVE_MAX_T=1.5,REST_T=.2,REST_GAP=500,PORTAL_GAIN=(5/12)/.25;   // quick-push start (m/s²), gentle-start level (m/s², smoothed) held for EASE_HOLD s, smoothing (s), turning faster than
+const PUSH_MIN=.8,EASE_MIN=.25,EASE_HOLD=.12,SMOOTH_T=.15,STILL_E=.35,STILL_T=.3,PUSH_MAX_T=60,TURN_RATE=1,PULL_MAX_T=1,PULL_MOVE_MAX_T=1.5,REST_T=.2,REST_GAP=500,PORTAL_GAIN=(2.5/12)/.25;   // quick-push start (m/s²), gentle-start level (m/s², smoothed) held for EASE_HOLD s, smoothing (s), turning faster than
 // TURN_RATE rad/s (~57°/s) pauses motion reading, pulls last at most PULL_MAX_T s (PULL_MOVE_MAX_T for a pull that moves you),
 // a pull moves you back only if the phone was held still REST_T s within REST_GAP ms before it started,
 // 'phone is still' = all-direction movement under STILL_E m/s² for STILL_T s (walking's bounce keeps it above), safety limit (s), squares per metre of phone travel
