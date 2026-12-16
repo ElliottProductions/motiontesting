@@ -241,8 +241,12 @@ const vid=document.createElement('video');vid.loop=true;vid.playsInline=true;vid
 let wantPlay=false,ac=null,gL=null,gR=null,humG=null,hear={feet:Infinity,n:0,vol:0,L:50,R:50};
 fetch('screen.mp4').then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>{vid.src=URL.createObjectURL(b);if(wantPlay)vid.play().catch(()=>{})}).catch(()=>{vid.src='screen.mp4';if(wantPlay)vid.play().catch(()=>{})});
 // ---------- the desert song (played from the bush, then from the box) ----------
-const songEl=new Audio('song.mp3');songEl.loop=true;songEl.preload='auto';songEl.setAttribute('playsinline','');
-let sgL=null,sgR=null,songFade=1;
+// decoded straight into the sound engine (iPhones don't reliably play several audio/video elements at once)
+let sgL=null,sgR=null,songFade=1,songBuf=null,songNode=null,songData=fetch('song.mp3').then(r=>r.arrayBuffer()).catch(()=>null);
+function songStart(){if(!ac||!sgL||songNode)return;
+  const go=()=>{if(songNode||!inDesert||desertDone)return;const n=ac.createBufferSource();n.buffer=songBuf;n.loop=true;n.connect(sgL);n.connect(sgR);n.start();songNode=n};
+  if(songBuf)go();else songData.then(d=>d&&ac.decodeAudioData(d.slice(0),b=>{songBuf=b;go()},()=>{}))}
+function songStop(){if(songNode){try{songNode.stop()}catch(e){}songNode=null}}
 // ---------- opening music ----------
 const introMus=new Audio('intro.mp3');introMus.loop=true;introMus.preload='auto';introMus.setAttribute('playsinline','');
 let musAC=null,musG=null,musOn=false,musDirect=false;
@@ -261,11 +265,11 @@ function startAV(){wantPlay=true;
     const src=ac.createMediaElementSource(vid),mg=ac.createChannelMerger(2);
     gL=ac.createGain();gR=ac.createGain();gL.gain.value=gR.gain.value=0;
     src.connect(gL);src.connect(gR);gL.connect(mg,0,0);gR.connect(mg,0,1);mg.connect(ac.destination);makeHum();
-    try{const s2=ac.createMediaElementSource(songEl),m2=ac.createChannelMerger(2);sgL=ac.createGain();sgR=ac.createGain();sgL.gain.value=sgR.gain.value=0;
-      s2.connect(sgL);s2.connect(sgR);sgL.connect(m2,0,0);sgR.connect(m2,0,1);m2.connect(ac.destination)}catch(e){sgL=sgR=null}}
+    try{const m2=ac.createChannelMerger(2);sgL=ac.createGain();sgR=ac.createGain();sgL.gain.value=sgR.gain.value=0;
+      sgL.connect(m2,0,0);sgR.connect(m2,0,1);m2.connect(ac.destination)}catch(e){sgL=sgR=null}}
     if(ac.state=='suspended')ac.resume()}catch(e){gL=gR=null}
   if(vid.src){const p=vid.play();if(p&&p.catch)p.catch(()=>{})}
-  if(inDesert&&!desertDone){songEl.currentTime=0;const q=songEl.play();if(q&&q.catch)q.catch(()=>{})}}
+  if(inDesert&&!desertDone)songStart()}
 // Server-room hum: soft fan noise (different in each ear) + low electrical tones, at one steady level everywhere.
 const HUM=1.44;   // background hum level (4.5x the original .32)
 function makeHum(){try{
@@ -306,7 +310,7 @@ function updateAudio(){
      // close up: like a screen (8% at 55 ft); further out it keeps carrying, fading slowly but never below a faint 3%
      {const vol=(ft<=MAIN_FT?1-ft/MAIN_FT*.92:.03+.05*Math.exp(-(ft-MAIN_FT)/300))*songFade,p=ft<3?0:Math.sin(Math.atan2(songAt.y-py,songAt.x-px)-ang);
        const R=.5+(panMax(ft)/100-.5)*p,L=1-R,m=Math.max(L,R);sl=vol*L/m;sr=vol*R/m}}
-   if(sgL){const t=ac.currentTime;sgL.gain.setTargetAtTime(sl,t,.05);sgR.gain.setTargetAtTime(sr,t,.05)}else songEl.volume=Math.max(sl,sr)}
+   if(sgL){const t=ac.currentTime;sgL.gain.setTargetAtTime(sl,t,.05);sgR.gain.setTargetAtTime(sr,t,.05)}}
   const sum=Lt+Rt||1;hear={feet:near,n,vol:Math.max(Lt,Rt),L:Math.round(Lt/sum*100),R:Math.round(Rt/sum*100)}}
 function grabVideo(){if(vid.readyState>=2){try{vctx.drawImage(vid,0,0,VW,VH);vtex=new Uint32Array(vctx.getImageData(0,0,VW,VH).data.buffer)}catch(e){}}}
 // each screen is two panels back to back (a V shape), both tilted forward to face down at you; draw the one facing you
@@ -351,8 +355,8 @@ function buildDesert(){
   const c=N/2|0;px=c+.5;py=c+.5;ang=Math.random()*Math.PI*2;
   sprites=[];screens=[];goal=[-9,-9];exitWall=null;bag=[];total=0;got=0;
   scan={on:false,i:0,t:0,res:null,blip:false,locked:false};door={open:false,denyT:0,openT:0};
-  // the singing bush: about 70 ft away (at the edge of hearing, like the ceiling screens)
-  const a=Math.random()*Math.PI*2,dd=(64+Math.random()*12)/FT;
+  // the singing bush: about 40 ft straight ahead of where you start
+  const a=ang,dd=40/FT;
   const sb={x:Math.floor(px+Math.cos(a)*dd)+.5,y:Math.floor(py+Math.sin(a)*dd)+.5,t:'bush',fl:0,wq:.42,hq:.24,song:true};
   sprites.push(sb);songAt={x:sb.x,y:sb.y};
   for(let i=0;i<46;i++){const x=2+Math.random()*(N-4),y=2+Math.random()*(N-4);
@@ -707,7 +711,7 @@ function boxStep(dt){
     if(box.t>=BOX_RIDE){box.ph='still';box.t=0;shakeK=0}}
   else if(box.ph=='still'){fadeK=Math.min(1,box.t/.6);if(box.t>=.7){arriveHall()}}   // rumbling stops... then you're somewhere else
   else if(box.ph=='arrive'){fadeK=Math.max(0,1-box.t/.6);if(box.t>=1.4){box.ph='opening';box.t=0;sfxDing();setTimeout(sfxDoors,350)}}}
-function arriveHall(){desertDone=true;songEl.pause();songFade=1;songAt=null;
+function arriveHall(){desertDone=true;songStop();songFade=1;songAt=null;
   build();   // floor 1 of the data hall
   // you're standing in the same kind of box on the start square, doors toward the way you're facing
   const dx=Math.round(Math.cos(ang)),dy=Math.round(Math.sin(ang));
@@ -1269,7 +1273,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v76</div>
+<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v77</div>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
 </html>
