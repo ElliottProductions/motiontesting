@@ -351,12 +351,18 @@ function oriFrame(e){
   return{R,f:L<.2?null:[hx/L,hy/L]}}
 // Looking up and down: the view points where the back of the phone points (tilt the top of the phone back toward you
 // to look up, tip it forward to look down), measured from how you held the phone when the floor started.
-let pitch=0,pitch0=null,HZ=H/2;
+let pitch=0,pitch0=null,pitchRaw=0,HZ=H/2,drop=0;
+const sens={perm:'-',nO:0,nM:0,rO:0,rM:0,t0:0,acc:'-',rot:'-',iv:0,beta:0,gamma:0,err:0,lastErr:''};
+addEventListener('error',e=>{sens.err++;sens.lastErr=String(e.message).slice(0,60)});
 const PITCH_MAX=55*Math.PI/180;
 let turnRate=0,turnH=null,turnT=0;   // how fast you're turning (radians per second, smoothed)
 function onOrient(e){if(e.alpha==null||e.beta==null||e.gamma==null)return;tiltSeen=true;lastOri=oriFrame(e);
   {const el=Math.asin(Math.max(-1,Math.min(1,-lastOri.R[2][2])));   // how far above level the back of the phone points
-   if(state=='play'&&tiltOn){if(pitch0==null)pitch0=el;pitch=Math.max(-PITCH_MAX,Math.min(PITCH_MAX,el-pitch0))}}
+   sens.nO++;sens.beta=e.beta;sens.gamma=e.gamma;
+   if(state=='play'&&tiltOn){if(pitch0==null){pitch0=el;pitch=0}
+     pitchRaw=Math.max(-PITCH_MAX,Math.min(PITCH_MAX,el-pitch0));
+     const tn=performance.now(),dtO=Math.min(.1,Math.max(.005,(tn-(onOrient.t||tn))/1000));onOrient.t=tn;
+     pitch+=(pitchRaw-pitch)*(1-Math.exp(-dtO/(sens.rot=='no'?.3:.08)))}}
   {const hh=heading(e),tn=performance.now();
    if(hh!=null&&turnH!=null&&tn>turnT){const dd=Math.atan2(Math.sin(hh-turnH),Math.cos(hh-turnH)),r=Math.abs(dd)/Math.max(.008,(tn-turnT)/1000);turnRate+=(Math.min(r,20)-turnRate)*.25}
    turnH=hh;turnT=tn}
@@ -380,8 +386,10 @@ function onMotion(e){
   // which way round does this phone report the sensor? At rest the reading with gravity should point UP in the world;
   // phones that report it pointing down have every axis flipped.
   if(fr&&G&&G.x!=null){const gw=fr.R[2][0]*G.x+fr.R[2][1]*G.y+fr.R[2][2]*G.z;gUp=gUp*.97+gw*.03;if(Math.abs(gUp)>4)axSign=gUp>0?1:-1}
-  let v3;
+  let v3;sens.nM++;sens.acc=A&&A.x!=null?'yes':'no';sens.rot=e.rotationRate&&e.rotationRate.alpha!=null?'yes':'no';sens.iv=e.interval;
   if(A&&A.x!=null)v3=[A.x,A.y,A.z];
+  else if(G&&G.x!=null&&fr&&Math.abs(gUp)>4){const s=gUp>0?1:-1,R=fr.R;   // gravity points straight down in the world: remove exactly that
+    v3=[G.x*s-9.81*R[2][0],G.y*s-9.81*R[2][1],G.z*s-9.81*R[2][2]].map(q=>q*axSign)}
   else if(G&&G.x!=null){gl=gl?gl.map((q,i)=>q*.9+[G.x,G.y,G.z][i]*.1):[G.x,G.y,G.z];v3=[G.x-gl[0],G.y-gl[1],G.z-gl[2]]}   // remove gravity ourselves
   else return;
   v3=v3.map(q=>q*axSign);
@@ -419,13 +427,26 @@ function onMotion(e){
   else{pull=g;   // pulling toward you moves you back, but only if the phone was held still just before: the slowing at the end of
     // a push or a step, stopping after walking, and the arc of turning all come straight out of movement, never from rest
     g.move=now-stillAt<REST_GAP&&stillAt>lastEnd;if(g.move){portalV=v;moveDue+=v*PORTAL_GAIN*dt}}}
+// ---- sensor readout: tap the bottom-left corner 3 times quickly to show/hide (for checking other phones) ----
+const sensBox=document.createElement('div');sensBox.style.cssText='position:fixed;left:6px;bottom:18px;z-index:100;background:rgba(0,0,0,.8);color:#8fe;font:11px/1.35 monospace;padding:6px 8px;border:1px solid #2a6;border-radius:4px;white-space:pre;pointer-events:none;display:none';
+document.body.appendChild(sensBox);
+{let taps=[];addEventListener('pointerdown',e=>{if(e.clientX>70||e.clientY<innerHeight-70)return;const t=performance.now();taps=taps.filter(q=>t-q<700);taps.push(t);
+  if(taps.length>=3){taps=[];sensBox.style.display=sensBox.style.display=='none'?'block':'none'}},true)}
+setInterval(()=>{const t=performance.now(),dt=(t-sens.t0)/1000;if(dt>0){sens.rO=sens.nO/dt;sens.rM=sens.nM/dt}sens.nO=sens.nM=0;sens.t0=t;
+  if(sensBox.style.display=='none')return;const d=x=>(x*180/Math.PI).toFixed(0);
+  sensBox.textContent=[`permission  ${sens.perm}   look on: ${tiltOn}`,`orientation ${sens.rO.toFixed(0)}/s  beta ${(+sens.beta).toFixed(0)}  gamma ${(+sens.gamma).toFixed(0)}`,
+   `motion      ${sens.rM.toFixed(0)}/s  interval ${sens.iv}`,`clean accel ${sens.acc}   gyroscope ${sens.rot}   flip ${axSign}`,
+   `tilt ${d(pitch)}°  turning ${d(turnRate)}°/s`,`moving ${push?'push':pull?(pull.ghost?'settle':pull.move?'pull':'pull(ignored)'):'-'}  speed ${portalV.toFixed(2)}  still ${stillT.toFixed(1)}s`,
+   `errors ${sens.err} ${sens.lastErr}`].join('\n')},250);
 async function enableTilt(){
   if(typeof DeviceOrientationEvent=='undefined'){setTilt(false,'This browser has no motion sensors. Drag across the view to turn.');return}
-  try{if(typeof DeviceOrientationEvent.requestPermission=='function'){const r=await DeviceOrientationEvent.requestPermission();
-    if(r!=='granted'){setTilt(false,'Motion access was declined. Drag across the view to turn.');return}}}
-  catch(err){setTilt(false,'Motion sensors are blocked here. Drag across the view to turn.');return}
+  // iOS: both requests must start inside the same tap, before any waiting, or the second one is silently refused
+  const pO=typeof DeviceOrientationEvent.requestPermission=='function'?DeviceOrientationEvent.requestPermission().catch(()=>'error'):Promise.resolve('granted');
+  const pM=typeof DeviceMotionEvent!='undefined'&&typeof DeviceMotionEvent.requestPermission=='function'?DeviceMotionEvent.requestPermission().catch(()=>'error'):Promise.resolve('granted');
+  const[rO,rM]=await Promise.all([pO,pM]);sens.perm=rO+'/'+rM;
+  if(rO=='error'){setTilt(false,'Motion sensors are blocked here. Drag across the view to turn.');return}
+  if(rO!=='granted'){setTilt(false,'Motion access was declined. Drag across the view to turn.');return}
   addEventListener('deviceorientation',onOrient);
-  try{if(typeof DeviceMotionEvent!='undefined'&&typeof DeviceMotionEvent.requestPermission=='function')await DeviceMotionEvent.requestPermission()}catch(e){}
   addEventListener('devicemotion',onMotion);
   setTilt(true,'Turn yourself and the phone to look around: the view turns as far as the phone does.');
   setTimeout(()=>{if(!tiltSeen){setTilt(false,'Motion sensors are blocked in this view. Drag across the view to turn, or open the game on its own page.')}},1500)}
@@ -577,6 +598,7 @@ const tint=(c,L)=>{const r=(c&255)*L*(1-dk*.18),g=((c>>8)&255)*L*(1-dk*.08),b=((
 function rows(){for(let y=0;y<H;y++){const d=F/(Math.abs(2*(y-HZ))+1);ceilRow[y]=tint(CEIL,lightAt(d)*(1-dk*.25));floorRow[y]=tint(FLOOR,lightAt(d))}}
 function render(now){
   HZ=H/2+(tiltOn&&state=='play'?Math.max(-H*.75,Math.min(H*.75,F*Math.tan(pitch))):0);   // looking up moves the horizon down the screen
+  drop=Math.max(0,HZ-H/2-F*Math.tan(8*Math.PI/180));   // the hands stay put for small tilts, and sink once you really look up
   if(dk>0)rows();
   const exitTex=door.open?8:door.denyT>0&&(door.denyT*7|0)%2==0?7:6;
   const fr=(now/380|0)%2,dX=Math.cos(ang),dY=Math.sin(ang),pX=-dY*.66,pY=dX*.66;
@@ -656,7 +678,7 @@ function badgeArt(){const badgeImg=badgeImgs[badgeCur],lv=Math.round(dk*24);if(l
     g.fillStyle=`rgba(4,6,12,${lv/24*.5})`;g.fillRect(0,0,BADGE.w,BADGE.h);g.globalCompositeOperation='source-over'}
   return badgeDark}
 function drawBadge(){
-  const drop=Math.max(0,HZ-H/2),k=Math.min(.88*H/BADGE.h,.7*W/BADGE.w),dw=BADGE.w*k,dh=BADGE.h*k,bob=Math.abs(Math.sin(walk))*-4,X0=-dw*(H>W?.42:.18);
+  const k=Math.min(.88*H/BADGE.h,.7*W/BADGE.w),dw=BADGE.w*k,dh=BADGE.h*k,bob=Math.abs(Math.sin(walk))*-4,X0=-dw*(H>W?.42:.18);
   if(scan.on){                                    // trying a badge at the scanner: rise, move to the scanner, wave, lower
     const bi=bag[scan.i];if(badgeCur!==bi){badgeCur=bi;badgeDarkLv=-1}
     const im=badgeImgs[badgeCur];if(!im.complete||!im.naturalWidth)return;
@@ -674,7 +696,7 @@ function drawPhone(){
   if(phoneK<=.01||!devImg.complete||!devImg.naturalWidth)return;
   const e=1-(1-phoneK)**3,k=Math.min(.74*H/DEV.h,.52*W/DEV.w),dw=DEV.w*k,dh=DEV.h*k;
   const bob=Math.abs(Math.sin(walk))*-5,sway=Math.sin(walk*.5)*4;
-  const X=W-dw-W*.02+sway,up=H-dh*.95,down=H+8,Y=down+(up-down)*e+bob+Math.max(0,HZ-H/2);   // looking up leaves the device below
+  const X=W-dw-W*.02+sway,up=H-dh*.95,down=H+8,Y=down+(up-down)*e+bob+drop;   // looking up leaves the device below
   ctx.drawImage(deviceArt(),X,Y,dw,dh);
   const sx=X+DEV.sx*k,sy=Y+DEV.sy*k,sw=DEV.sw*k,sh=DEV.sh*k;
   phoneM=new DOMMatrix();phoneScr={x:sx,y:sy,w:sw,h:sh};
@@ -931,7 +953,7 @@ build();state='title';layout();requestAnimationFrame(layout);
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v58</div>
+<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v59</div>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
 </html>
