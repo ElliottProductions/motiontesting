@@ -102,7 +102,6 @@ kbd{font:12px/1 monospace;background:#22252e;border:1px solid #3a3e4a;border-bot
     <div class="bar">
       <div class="cell"><small>FLOOR</small><span id="hFloor">1</span></div>
       <div class="cell"><small>SCORE</small><span id="hScore">0</span></div>
-      <div class="cell"><small>BADGES</small><span id="hDrv">0/0</span></div>
       <div class="cell opt"><small>TIME</small><span id="hTime">0:00</span></div>
       <div class="cell opt"><small>HEADING</small><span id="hDir">E</span></div>
     </div>
@@ -420,9 +419,9 @@ let musHeard=false;
 // title screen: its tap is the one that lets the music play; then the story screen rolls from the top
 const ttl=document.getElementById('ttl'),ttlName=ttl.querySelector('.ttlName');
 function fitTitle(){if(ttl.hidden)return;const w=ttl.clientWidth;if(!w)return;ttlName.style.fontSize='60px';const tw=ttlName.scrollWidth||1;ttlName.style.fontSize=Math.floor(60*w*.92/tw)+'px'}
-let storyLock=0;   // for the first 3 s of the story screen its buttons are hidden and taps do nothing (no accidental skipping)
+let storyLock=0;   // for the first 4 s of the story screen its buttons are hidden and taps do nothing (no accidental skipping)
 function leaveTitle(){if(ttl.hidden)return;ttl.hidden=true;musHeard=true;introMusicStart();goText();
-  storyLock=performance.now()+3000;ov.classList.add('locked');setTimeout(()=>ov.classList.remove('locked'),3000);
+  storyLock=performance.now()+4000;ov.classList.add('locked');setTimeout(()=>ov.classList.remove('locked'),4000);
   const c=ov.querySelector('.crawlIn');if(c){c.style.animation='none';void c.offsetWidth;c.style.animation=''}}   // story starts from the top
 ttl.addEventListener('click',e=>{e.stopPropagation();leaveTitle()});
 addEventListener('resize',()=>setTimeout(fitTitle,60));
@@ -483,7 +482,7 @@ function setTilt(on,msg){tiltOn=on;lastHead=null;tiltBtn.setAttribute('aria-pres
 // scaled up (a ~25 cm push ≈ 2.5 ft) and stops the instant the phone stops. Between pushes nothing is tracked, so
 // nothing can drift. Pulling the phone toward you from a still start moves you back the same way. Movement is measured along the floor in the
 // direction you're facing, whatever the phone's tilt.
-const PUSH_MIN=.8,EASE_MIN=.25,EASE_HOLD=.12,SMOOTH_T=.15,STILL_E=.35,STILL_T=.3,PUSH_MAX_T=60,TURN_RATE=1,PULL_MAX_T=1,PULL_MOVE_MAX_T=1.5,REST_T=.2,REST_GAP=500,STOP_STILL=.12,TAPER_T=.2,FWD_OVER_T=.25,BIAS_T=3,PORTAL_GAIN=(2.5/12)/.25;   // quick-push start (m/s²), gentle-start level (m/s², smoothed) held for EASE_HOLD s, smoothing (s), turning faster than
+const PUSH_MIN=.8,EASE_MIN=.25,EASE_HOLD=.12,SMOOTH_T=.15,STILL_E=.35,STILL_T=.3,PUSH_MAX_T=60,TURN_RATE=1,PULL_MAX_T=1,PULL_MOVE_MAX_T=1.5,REST_T=.2,REST_GAP=500,STOP_STILL=.12,TAPER_T=.2,TURN_SLOW_T=.9,FWD_OVER_T=.25,BIAS_T=3,PORTAL_GAIN=(2.5/12)/.25;   // quick-push start (m/s²), gentle-start level (m/s², smoothed) held for EASE_HOLD s, smoothing (s), turning faster than
 // TURN_RATE rad/s (~57°/s) pauses motion reading, pulls last at most PULL_MAX_T s (PULL_MOVE_MAX_T for a pull that moves you),
 // a pull moves you back only if the phone was held still REST_T s within REST_GAP ms before it started,
 // 'phone is still' = all-direction movement under STILL_E m/s² for STILL_T s (walking's bounce keeps it above), safety limit (s), squares per metre of phone travel
@@ -524,11 +523,15 @@ function onMotion(e){
   // Turning swings the phone in an arc, which reads as a pull toward you. While you turn: drop any pull, start
   // nothing new, and ignore the arc; if you were already walking you carry on at the same pace through the turn.
   if(turnRate>TURN_RATE){pull=null;aS=0;easeT=0;lastEnd=now;
-    if(push){push.t+=dt;moveDue+=push.v*PORTAL_GAIN*dt}
+    // while you turn, forward movement eases off (it doesn't stop dead)
+    if(push){push.t+=dt;if(push.vT==null)push.vT=push.v;push.v*=Math.exp(-dt/TURN_SLOW_T);coastV=Math.max(0,push.v);portalV=push.v;moveDue+=push.v*PORTAL_GAIN*dt}
+    else if(coastV>.002){portalV=coastV;moveDue+=coastV*PORTAL_GAIN*dt;coastV*=Math.exp(-dt/TAPER_T)}
     return}
   // when the phone stops, forward movement glides out over a moment (TAPER_T) instead of stopping dead
   const coast=()=>{if(coastV>.002){portalV=coastV;moveDue+=coastV*PORTAL_GAIN*dt;coastV*=Math.exp(-dt/TAPER_T)}else{coastV=0;portalV=0}};
-  if(push){if(follow(push)){push=null;ended();coast()}else if(push.t>.3&&stillF>0)coast();else{coastV=Math.max(0,push.v);portalV=push.v;moveDue+=push.v*PORTAL_GAIN*dt}return}
+  if(push){if(follow(push)){push=null;ended();coast()}else if(push.t>.3&&stillF>0)coast();else{   // after a turn, if you're still walking (footsteps still shaking the phone), ease back up to your pace from before it
+      if(push.vT!=null){if(eS>STILL_E*3&&push.v<push.vT){push.v+=(push.vT-push.v)*(1-Math.exp(-dt/.45));if(push.vT-push.v<.02)push.vT=null}else push.vT=null}
+      coastV=Math.max(0,push.v);portalV=push.v;moveDue+=push.v*PORTAL_GAIN*dt}return}
   if(coastV>0&&!pull)coast();   // phone looks still: hold position while that's confirmed   // distance builds up per sensor reading, not per screen redraw
   if(pull){if(follow(pull)){pull=null;portalV=0;ended()}
     else if(pull.move){portalV=pull.v;moveDue+=pull.v*PORTAL_GAIN*dt;return}
@@ -1069,7 +1072,7 @@ function drawMap(){
 
 // ---------- HUD + loop ----------
 const hud={f:document.getElementById('hFloor'),s:document.getElementById('hScore'),d:document.getElementById('hDrv'),t:document.getElementById('hTime'),h:document.getElementById('hDir')};
-const set=(el,v)=>{if(el.textContent!==v)el.textContent=v};
+const set=(el,v)=>{if(el&&el.textContent!==v)el.textContent=v};
 const DIRS=['E','SE','S','SW','W','NW','N','NE'];
 let last=performance.now();
 function loop(now){
@@ -1288,7 +1291,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v86</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v87</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
