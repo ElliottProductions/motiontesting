@@ -482,7 +482,7 @@ function setTilt(on,msg){tiltOn=on;lastHead=null;tiltBtn.setAttribute('aria-pres
 // scaled up (a ~25 cm push ≈ 2.5 ft) and stops the instant the phone stops. Between pushes nothing is tracked, so
 // nothing can drift. Pulling the phone toward you from a still start moves you back the same way. Movement is measured along the floor in the
 // direction you're facing, whatever the phone's tilt.
-const PUSH_MIN=.8,EASE_MIN=.25,EASE_HOLD=.12,SMOOTH_T=.15,STILL_E=.35,STILL_T=.3,PUSH_MAX_T=60,TURN_RATE=1,PULL_MAX_T=1,PULL_MOVE_MAX_T=1.5,REST_T=.2,REST_GAP=500,STOP_STILL=.12,TAPER_T=.12,TURN_SLOW_T=Infinity,FWD_OVER_T=.25,BIAS_T=3,PORTAL_GAIN=(2.5/12)/.25;   // quick-push start (m/s²), gentle-start level (m/s², smoothed) held for EASE_HOLD s, smoothing (s), turning faster than
+const PUSH_MIN=.8,EASE_MIN=.25,EASE_HOLD=.12,SMOOTH_T=.15,STILL_E=.35,STILL_T=.3,PUSH_MAX_T=60,TURN_RATE=1,PULL_MAX_T=1,PULL_MOVE_MAX_T=1.5,REST_T=.2,REST_GAP=500,STOP_STILL=.12,TAPER_T=.12,TURN_SLOW_T=Infinity,FWD_OVER_T=.25,BIAS_T=6,PORTAL_GAIN=(2.5/12)/.25;   // quick-push start (m/s²), gentle-start level (m/s², smoothed) held for EASE_HOLD s, smoothing (s), turning faster than
 // TURN_RATE rad/s (~57°/s) pauses motion reading, pulls last at most PULL_MAX_T s (PULL_MOVE_MAX_T for a pull that moves you),
 // a pull moves you back only if the phone was held still REST_T s within REST_GAP ms before it started,
 // 'phone is still' = all-direction movement under STILL_E m/s² for STILL_T s (walking's bounce keeps it above), safety limit (s), squares per metre of phone travel
@@ -509,7 +509,8 @@ function onMotion(e){
     fwdA=wx*fr.f[0]+wy*fr.f[1]}                         // along the floor, in the direction you're facing (up-and-down bounce ignored)
   else fwdA=-v3[2];                                     // no orientation yet: straight out of the back of the phone
   {const dtb=Math.min(.05,(e.interval>1?e.interval/1000:e.interval)||.016);
-   if(!push&&!(pull&&pull.move)&&!turning&&performance.now()-turnDoneAt>1000&&Math.abs(fwdA-fBias)<1.5)fBias+=(fwdA-fBias)*(1-Math.exp(-dtb/BIAS_T));   // a phone that always reads a little forward or back
+   // only while you're genuinely standing still (phone steady for half a second): never while walking, turning or stuck
+   if(!push&&!pull&&!turning&&stillF>=.5&&performance.now()-turnDoneAt>1000&&Math.abs(fwdA-fBias)<1)fBias=Math.max(-.2,Math.min(.2,fBias+(fwdA-fBias)*(1-Math.exp(-dtb/BIAS_T))));   // a phone that always reads a little forward or back
    fwdA-=fBias}
   const a=fwdA,now=performance.now(),dt=Math.min(.05,(e.interval>1?e.interval/1000:e.interval)||.016);   // a: + = away from you
   aS+=(a-aS)*(1-Math.exp(-dt/SMOOTH_T));                // smoothed reading: cancels the back-and-forth wobble of footsteps
@@ -563,7 +564,7 @@ setInterval(()=>{const ds={...dstat};dstat.frames=dstat.phone=dstat.worst=0;cons
   if(sensBox.style.display=='none')return;const d=x=>(x*180/Math.PI).toFixed(0);
   sensBox.textContent=[`permission  ${sens.perm}   look on: ${tiltOn}`,`orientation ${sens.rO.toFixed(0)}/s  beta ${(+sens.beta).toFixed(0)}  gamma ${(+sens.gamma).toFixed(0)}`,
    `motion      ${sens.rM.toFixed(0)}/s  interval ${sens.iv}`,`clean accel ${sens.acc}   gyroscope ${sens.rot}   flip ${axSign}`,
-   `tilt ${d(pitch)}°  turning ${d(turnRate)}°/s  offset ${fBias.toFixed(2)}`,`moving ${push?'push':pull?(pull.ghost?'settle':pull.move?'pull':'pull(ignored)'):'-'}  speed ${portalV.toFixed(2)}  still ${stillT.toFixed(1)}s`,
+   `tilt ${d(pitch)}°  turning ${d(turnRate)}°/s${turning?' (TURN)':''}  offset ${fBias.toFixed(2)}`,`moving ${push?'push':pull?(pull.ghost?'settle':pull.move?'pull':'pull(ignored)'):'-'}  speed ${portalV.toFixed(2)}  still ${stillT.toFixed(1)}s`,
    `frames ${ds.frames*4}/s  slow ${ds.slow}  worst ${ds.worst.toFixed(0)}ms  view ${W}x${H}`,
    `device drawn ${ds.phone*4}/s  resizes ${dstat.resizes}  lost ${dstat.lost}`,
    `errors ${sens.err} ${sens.lastErr}`].join('\n')},250);
@@ -1296,7 +1297,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v89</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v90</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
