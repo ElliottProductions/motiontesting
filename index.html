@@ -509,6 +509,9 @@ function tryMove(dx,dy){const r=.22,e=.001;
   if(dy){const fy=py+dy+Math.sign(dy)*r;
     if(!solid(px-r*.7,fy)&&!solid(px+r*.7,fy))py+=dy;
     else{const c=Math.floor(fy);py=dy>0?Math.max(py,c-r-e):Math.min(py,c+1+r+e)}}}
+// button/key walking builds up to full speed over ACCEL_T s; letting go (or reversing) stops within STOP_T s
+const ACCEL_T=1,STOP_T=.15;let velF=0,velS=0;
+const ramp=(v,t,dt)=>{const speeding=t!=0&&Math.sign(t)==Math.sign(v||t)&&Math.abs(t)>Math.abs(v),step=dt/(speeding?ACCEL_T:STOP_T);return v<t?Math.min(t,v+step):Math.max(t,v-step)};
 function update(dt){
   const busy=scan.on||door.open,run=keys.Shift?1.8:1,mv=busy?0:3*dt*run,tr=busy?0:2.6*dt*(keys.Shift?1.4:1);
   if(keys.ArrowLeft)ang-=tr;if(keys.ArrowRight)ang+=tr;
@@ -522,7 +525,8 @@ function update(dt){
   let s=(keys['.']||keys.d||keys.D?1:0)-(keys[',']||keys.a||keys.A?1:0);
   if(f){const kk=Math.exp(-dt*12);mapOX*=kk;mapOY*=kk;if(Math.abs(mapOX)+Math.abs(mapOY)<.15)mapOX=mapOY=0}   // walking forward/back recentres the map
   if(moveDue!=0){if(busy)moveDue=0;else{const d=moveDue,ox=px,oy=py;moveDue=0;tryMove(dx*d,dy*d);walk+=Math.hypot(px-ox,py-oy)*5}}   // portal movement owed since the last redraw
-  if(f||s){const l=Math.hypot(f,s),ox=px,oy=py;tryMove((dx*f-dy*s)/l*mv,(dy*f+dx*s)/l*mv);walk+=Math.hypot(px-ox,py-oy)*5}
+  {const l=Math.hypot(f,s)||1;velF=ramp(velF,f/l,dt);velS=ramp(velS,s/l,dt)}
+  if(velF||velS){const ox=px,oy=py;tryMove((dx*velF-dy*velS)*mv,(dy*velF+dx*velS)*mv);walk+=Math.hypot(px-ox,py-oy)*5}
   for(let i=sprites.length-1;i>=0;i--){const sp=sprites[i];
     if(sp.t=='body'&&sp.badge&&Math.hypot(sp.x-px,sp.y-py)<.5){sp.badge=false;got++;score+=100;bag.push(sp.bi);flash=1;toast=1.4;toastMsg='ID BADGE +100';badgeT=badgeT>=0&&badgeT<3.35?Math.min(badgeT,.35):0;if(badgeCur!==sp.bi){badgeCur=sp.bi;badgeDarkLv=-1}}}
   flash=Math.max(0,flash-dt*3);
@@ -965,7 +969,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v60</div>
+<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v61</div>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
 </html>
