@@ -355,13 +355,13 @@ function buildDesert(){
   const c=N/2|0;px=c+.5;py=c+.5;ang=Math.random()*Math.PI*2;
   sprites=[];screens=[];goal=[-9,-9];exitWall=null;bag=[];total=0;got=0;
   scan={on:false,i:0,t:0,res:null,blip:false,locked:false};door={open:false,denyT:0,openT:0};
-  // the singing bush: about 40 ft straight ahead of where you start
-  const a=ang,dd=40/FT;
-  const sb={x:Math.floor(px+Math.cos(a)*dd)+.5,y:Math.floor(py+Math.sin(a)*dd)+.5,t:'bush',fl:0,wq:.42,hq:.24,song:true};
-  sprites.push(sb);songAt={x:sb.x,y:sb.y};
   for(let i=0;i<46;i++){const x=2+Math.random()*(N-4),y=2+Math.random()*(N-4);
-    if(Math.hypot(x-px,y-py)<2.2||Math.hypot(x-sb.x,y-sb.y)<2.5)continue;
+    if(Math.hypot(x-px,y-py)<2.2)continue;
     const k=.6+Math.random()*.7;sprites.push({x,y,t:'bush',fl:Math.random()<.5?1:0,wq:.42*k,hq:.24*k})}
+  // the singing bush: one of them, picked at random from those far away (over ~250 ft); moved to the middle of its square for the box
+  const far=sprites.filter(b=>Math.hypot(b.x-px,b.y-py)*FT>250&&b.x>3&&b.y>3&&b.x<N-3&&b.y<N-3);
+  const sb=far.length?far[Math.random()*far.length|0]:sprites.reduce((a,b)=>Math.hypot(b.x-px,b.y-py)>Math.hypot(a.x-px,a.y-py)?b:a);
+  sb.song=true;sb.x=Math.floor(sb.x)+.5;sb.y=Math.floor(sb.y)+.5;songAt={x:sb.x,y:sb.y};
   seen=new Uint8Array(N*N);mapOX=mapOY=0;badgeT=-1;box=null;inDesert=true;t0=performance.now()}
 function build(){box=null;inDesert=false;
   {const plan=floorPlan(floor);if(plan&&loadFloor(plan))return}   // a floor you designed
@@ -1278,7 +1278,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v78</div>
+<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v79</div>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
 </html>
