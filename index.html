@@ -375,7 +375,7 @@ function setTilt(on,msg){tiltOn=on;lastHead=null;tiltBtn.setAttribute('aria-pres
 // scaled up (a ~25 cm push ≈ 2.5 ft) and stops the instant the phone stops. Between pushes nothing is tracked, so
 // nothing can drift. Pulling the phone toward you from a still start moves you back the same way. Movement is measured along the floor in the
 // direction you're facing, whatever the phone's tilt.
-const PUSH_MIN=.8,EASE_MIN=.25,EASE_HOLD=.12,SMOOTH_T=.15,STILL_E=.35,STILL_T=.3,PUSH_MAX_T=60,TURN_RATE=1,PULL_MAX_T=1,PULL_MOVE_MAX_T=1.5,REST_T=.2,REST_GAP=500,PORTAL_GAIN=(2.5/12)/.25;   // quick-push start (m/s²), gentle-start level (m/s², smoothed) held for EASE_HOLD s, smoothing (s), turning faster than
+const PUSH_MIN=.8,EASE_MIN=.25,EASE_HOLD=.12,SMOOTH_T=.15,STILL_E=.35,STILL_T=.3,PUSH_MAX_T=60,TURN_RATE=1,PULL_MAX_T=1,PULL_MOVE_MAX_T=1.5,REST_T=.2,REST_GAP=500,STOP_STILL=.12,PORTAL_GAIN=(2.5/12)/.25;   // quick-push start (m/s²), gentle-start level (m/s², smoothed) held for EASE_HOLD s, smoothing (s), turning faster than
 // TURN_RATE rad/s (~57°/s) pauses motion reading, pulls last at most PULL_MAX_T s (PULL_MOVE_MAX_T for a pull that moves you),
 // a pull moves you back only if the phone was held still REST_T s within REST_GAP ms before it started,
 // 'phone is still' = all-direction movement under STILL_E m/s² for STILL_T s (walking's bounce keeps it above), safety limit (s), squares per metre of phone travel
@@ -406,14 +406,14 @@ function onMotion(e){
   // follow a movement until the phone has (nearly) stopped: speed back under 12% of its peak, or a runaway time limit
   const follow=g=>{g.v+=a*dt;g.t+=dt;g.peak=Math.max(g.peak,Math.abs(g.v));
     if(g.ghost)return stillF>=.1||g.t>.6||g.v*g.dir<0;   // the come-back motion is over as soon as the phone settles
-    return g.v*g.dir<=g.peak*.12||(g.t>.3&&stillT>=STILL_T)||g.t>(g.ghost?PULL_MAX_T:g.dir>0?PUSH_MAX_T:g.move?PULL_MOVE_MAX_T:PULL_MAX_T)};   // stopped: speed back near zero, or the phone has gone still
+    return g.v*g.dir<=g.peak*.12||(g.t>.3&&stillF>=STOP_STILL)||g.t>(g.ghost?PULL_MAX_T:g.dir>0?PUSH_MAX_T:g.move?PULL_MOVE_MAX_T:PULL_MAX_T)};   // stopped: speed back near zero, or the phone has gone still
   const ended=()=>{restUntil=now+150;lastEnd=now;aS=0;easeT=0};   // a movement is over: the next one starts fresh
   // Turning swings the phone in an arc, which reads as a pull toward you. While you turn: drop any pull, start
   // nothing new, and ignore the arc; if you were already walking you carry on at the same pace through the turn.
   if(turnRate>TURN_RATE){pull=null;aS=0;easeT=0;lastEnd=now;
     if(push){push.t+=dt;moveDue+=push.v*PORTAL_GAIN*dt}
     return}
-  if(push){if(follow(push)){push=null;portalV=0;ended()}else{portalV=push.v;moveDue+=push.v*PORTAL_GAIN*dt}return}   // distance builds up per sensor reading, not per screen redraw
+  if(push){if(follow(push)){push=null;portalV=0;ended()}else if(push.t>.3&&stillF>0){portalV=0}else{portalV=push.v;moveDue+=push.v*PORTAL_GAIN*dt}return}   // phone looks still: hold position while that's confirmed   // distance builds up per sensor reading, not per screen redraw
   if(pull){if(follow(pull)){pull=null;portalV=0;ended()}else if(pull.move){portalV=pull.v;moveDue+=pull.v*PORTAL_GAIN*dt}return}   // a pull: tracked to its end so its stop can't count as a push; moves you back only if it started from rest
   const quick=Math.abs(a)>PUSH_MIN,gentle=Math.abs(easeT)>=EASE_HOLD;
   // just after a movement, its own slowing-down (or the phone coming back) is not a new movement: follow it, but it moves nothing
@@ -969,7 +969,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v61</div>
+<div id="ver" style="position:fixed;left:6px;bottom:4px;font:10px monospace;color:#4a5a78;z-index:99;pointer-events:none">v62</div>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
 </html>
