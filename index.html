@@ -672,6 +672,7 @@ function calSample(v3){if(!cal)return;const now=performance.now();
    for(let i=0;i<3;i++){cal.mean[i]+=(v3[i]-cal.mean[i])*(1-Math.exp(-dt/1.5));
      cal.vel[i]=(cal.vel[i]+(v3[i]-cal.mean[i])*dt)*Math.exp(-dt/.5);cal.pos[i]=(cal.pos[i]+cal.vel[i]*dt)*Math.exp(-dt/.7)}}
   if(cal.doneT>=0)return;
+  if(cal.steps){calStepsSample(v3,now);return}
   cal.win.push({v:v3,t:now});while(cal.win.length&&now-cal.win[0].t>CAL_WIN*1000)cal.win.shift();
   if(cal.win.length<10||now-cal.win[0].t<CAL_WIN*900){cal.hold=0;return}
   const n=cal.win.length,m=[0,0,0],sd=[0,0,0];for(const q of cal.win)for(let i=0;i<3;i++)m[i]+=q.v[i]/n;
@@ -681,10 +682,24 @@ function calSample(v3){if(!cal)return;const now=performance.now();
   const dtm=Math.min(.05,Math.max(.005,(now-(cal.lastT||now))/1000));cal.lastT=now;
   if(spread<thr&&up){cal.hold+=dtm;cal.m=m}else cal.hold=0;
   cal.ok=spread<thr;cal.up=up;
-  if(cal.hold>=CAL_HOLD){devBias=cal.m.slice();fBias=0;calDone=true;cal.doneT=now;
+  if(cal.hold>=CAL_HOLD){devBias=cal.m.slice();fBias=0;calDone=true;cal.steps={t0:now,n:0,lastStep:0,wzS:0,v:0,vMax:0,eSum:0,eN:0,hiT:0};
     if(lastOri)pitch0=Math.asin(Math.max(-1,Math.min(1,-lastOri.R[2][2])))}}   // upright is level
+// stage 2: three steps forward. Each step is a bounce of the phone; we measure how strong the bounce is and how fast you walk.
+function calStepsSample(v3,now){const st=cal.steps;if(!lastOri||st.done)return;
+  const dt=Math.min(.05,Math.max(.005,(now-(st.lastS||now))/1000));st.lastS=now;
+  const c=[v3[0]-devBias[0],v3[1]-devBias[1],v3[2]-devBias[2]],R=lastOri.R,f=lastOri.f;
+  const wz=R[2][0]*c[0]+R[2][1]*c[1]+R[2][2]*c[2],fw=f?(R[0][0]*c[0]+R[0][1]*c[1]+R[0][2]*c[2])*f[0]+(R[1][0]*c[0]+R[1][1]*c[1]+R[1][2]*c[2])*f[1]:0;
+  st.wzS+=(wz-st.wzS)*(1-Math.exp(-dt/.03));
+  const T=.9;   // a step: the up-and-down reading swings above this
+  if(st.wzS>T&&now-st.lastStep>280&&st.armed!==false){st.n++;st.lastStep=now;st.armed=false;if(st.n==1)st.walkT0=now}
+  if(st.wzS<T*.3)st.armed=true;
+  if(st.n>=1){st.v+=fw*dt;st.vMax=Math.max(st.vMax,st.v);st.eSum+=Math.abs(wz);st.eN++}   // speed picked up from the first step on, and the bounce size
+  if(st.n>=3&&now-st.lastStep>250){st.done=true;
+    const eAvg=st.eSum/Math.max(1,st.eN),pace=Math.max(.3,Math.min(1.3,st.vMax*.9||cruiseV));
+    eVwalk=Math.max(.3,Math.min(2,eAvg));cruiseV=pace;stepsCal={bounce:eVwalk,pace};cal.doneT=now}}
 function calStep(dt){cal.t+=dt;headDelta=0;const now=performance.now();
   if(cal.doneT<0&&cal.t>1.2&&!tiltOn){calDone=true;cal.doneT=now-1000}   // motion blocked or missing: nothing to measure
+  if(cal.steps&&cal.doneT<0&&now-cal.steps.t0>12000){cal.steps.done=true;cal.steps.skipped=true;cal.doneT=now}   // no steps: keep the defaults
   if(cal.doneT>=0&&now-cal.doneT>=1000){cal=null;if(calNext=='dbg'){calNext=null;state='dbg';dbgEl.hidden=false;return}state='play';t0=performance.now()}}
 function drawCal(now){const G='#4dff8a',S=Math.min(W*.55,H*.42),cx=W/2,cy=H*.36,fl=.92+.08*Math.sin(now*.031)*Math.sin(now*.017);
   ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.fillStyle='#020604';ctx.fillRect(0,0,W,H);
@@ -713,7 +728,11 @@ function drawCal(now){const G='#4dff8a',S=Math.min(W*.55,H*.42),cx=W/2,cy=H*.36,
   const txt=(t,y,sz,a=1)=>{ctx.globalAlpha=fl*a;ctx.font=`${sz}px 'Press Start 2P',monospace`;ctx.textAlign='center';ctx.fillStyle=G;ctx.shadowBlur=sz*.8;ctx.fillText(t,cx,y)};
   const cjk=(t,y,sz,a=1)=>{ctx.globalAlpha=fl*a;ctx.font=`${Math.round(sz*1.25)}px 'PingFang SC','Noto Sans SC','Noto Sans CJK SC','Microsoft YaHei',sans-serif`;ctx.textAlign='center';ctx.fillStyle=G;ctx.shadowBlur=sz*.8;ctx.fillText(t,cx,y)};
   const ty=Math.min(cy+S*.9+fs*3,H-fs*9);
-  if(!done){txt('HOLD YOUR DEVICE',ty,fs);txt('UPRIGHT AND STILL',ty+fs*1.9,fs);cjk('请竖直握住手机，保持不动',ty+fs*4.2,fs,.85);
+  if(!done&&cal&&cal.steps){const st=cal.steps;txt('TAKE THREE STEPS',ty,fs);txt('FORWARD',ty+fs*1.9,fs);cjk('向前走三步',ty+fs*4.2,fs,.85);
+    for(let i=0;i<3;i++){const x=cx+(i-1)*fs*3.2,y=ty+fs*6.6,on=i<st.n;ctx.globalAlpha=fl;ctx.lineWidth=1.5;ctx.shadowBlur=fs;ctx.beginPath();ctx.arc(x,y,fs*.9,0,7);
+      if(on){ctx.fillStyle=G;ctx.fill()}else ctx.stroke()}
+    txt(st.n?'KEEP WALKING...':'WALK FORWARD',ty+fs*9,fs*.8,.8)}
+  else if(!done){txt('HOLD YOUR DEVICE',ty,fs);txt('UPRIGHT AND STILL',ty+fs*1.9,fs);cjk('请竖直握住手机，保持不动',ty+fs*4.2,fs,.85);
     const k=cal?Math.min(1,cal.hold/CAL_HOLD):0,bw=W*.5,bx=cx-bw/2,by=ty+fs*5.6;ctx.globalAlpha=fl;ctx.lineWidth=1.5;ctx.shadowBlur=fs;
     ctx.strokeRect(bx,by,bw,fs*1.2);ctx.fillStyle=G;ctx.fillRect(bx+3,by+3,(bw-6)*k,fs*1.2-6);
     const hint=!cal||cal.up==null?'':!cal.up?'TILT IT UPRIGHT':!cal.ok?'HOLD STILL...':'SCANNING';
@@ -744,7 +763,7 @@ const ramp=(v,t,dt)=>{const speeding=t!=0&&Math.sign(t)==Math.sign(v||t)&&Math.a
 // The box: rises out of the sand by the singing bush, opens, takes you down; in the data hall you start inside it as it opens.
 const BOX_RISE=3.2,BOX_OPEN=1.3,BOX_RIDE=5;
 // sand: grains pour off the top edges and stream down the sides as the box rises; dust billows out at its base
-let grains=[];const SAND_GRAINS=false;   // falling grains switched off for now (performance); the dust clouds stay
+let grains=[],stepsCal=null;const SAND_GRAINS=false;   // falling grains switched off for now (performance); the dust clouds stay
 function sandStep(dt){
   if(box&&inDesert&&box.ph=='rise'){const h=box.h,fade=Math.min(1,(1-h)*3+.25),n=Math.round(dt*1400*fade);
     if(SAND_GRAINS)for(let i=0;i<n;i++){const e=Math.random()*4|0,t=Math.random(),o=.006+Math.random()*.03,  // off the four top edges (and some sliding down the faces)
@@ -1257,7 +1276,7 @@ function drawDbg(){if(dbgEl.hidden)return;
   else if(v<0){const k=Math.min(1,-v/.6);g.fillStyle='#29f';g.fillRect(mx+2,mid,mW-4,(my+mh-2-mid)*k)}
   g.strokeStyle='#888';g.beginPath();g.moveTo(mx,mid);g.lineTo(mx+mW,mid);g.stroke();
   const last=DLOG[DLOG.length-1]||[];g.fillStyle='#cfe';
-  const lines=[`speed`,`${v.toFixed(2)}`,'',`moved`,`${dbgDist.toFixed(1)} ft`,'',`walking`,walkT>.4?'YES':'no','',`state`,['—','push','pull','settle','TURN','pull×'][last[7]||0],'',`pace`,cruiseV.toFixed(2),`offset`,fBias.toFixed(2),'',`${sens.rM.toFixed(0)} Hz`,calDone?'scanned':'not scanned'];
+  const lines=[`speed`,`${v.toFixed(2)}`,'',`moved`,`${dbgDist.toFixed(1)} ft`,'',`walking`,walkT>.4?'YES':'no','',`state`,['—','push','pull','settle','TURN','pull×'][last[7]||0],'',`pace`,cruiseV.toFixed(2),`offset`,fBias.toFixed(2),'',`${sens.rM.toFixed(0)} Hz`,calDone?'scanned':'not scanned',stepsCal?'steps:':'no steps',stepsCal?`b${stepsCal.bounce.toFixed(2)} p${stepsCal.pace.toFixed(2)}`:''];
   lines.forEach((t,i)=>g.fillText(t,mx,my+mh+14+i*12))}
 
 const edEl=document.getElementById('ed'),edCv=document.getElementById('edCv'),eg=edCv.getContext('2d'),edWrap=document.getElementById('edWrap');
@@ -1418,7 +1437,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v98</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v99</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
