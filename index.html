@@ -498,7 +498,7 @@ const PUSH_MIN=.8,EASE_MIN=.25,EASE_HOLD=.12,SMOOTH_T=.15,STILL_E=.35,STILL_T=.3
 // TURN_RATE rad/s (~57°/s) pauses motion reading, pulls last at most PULL_MAX_T s (PULL_MOVE_MAX_T for a pull that moves you),
 // a pull moves you back only if the phone was held still REST_T s within REST_GAP ms before it started,
 // 'phone is still' = all-direction movement under STILL_E m/s² for STILL_T s (walking's bounce keeps it above), safety limit (s), squares per metre of phone travel
-let push=null,pull=null,portalV=0,moveDue=0,lastEnd=-1e9,eS=0,stillT=0,restUntil=0,stillAt=-1e9,coastV=0,eV=0,lullT=0,realEndAt=-1e9,eVwalk=1.6,cruiseV=.7,walkT=0,fBias=0,devBias=[0,0,0],calDone=false,cal=null,eF=0,stillF=0,mbuf=[],gl=null,aS=0,easeT=0,gUp=0,axSign=-1;   // axSign: -1 = flipped sensor (the phone tested); corrected automatically from gravity
+let push=null,pull=null,portalV=0,moveDue=0,lastEnd=-1e9,eS=0,stillT=0,restUntil=0,stillAt=-1e9,coastV=0,eV=0,lullT=0,realEndAt=-1e9,eVwalk=.8,cruiseV=.7,walkT=0,fBias=0,devBias=[0,0,0],calDone=false,cal=null,eF=0,stillF=0,mbuf=[],gl=null,aS=0,easeT=0,gUp=0,axSign=-1;   // axSign: -1 = flipped sensor (the phone tested); corrected automatically from gravity
 // ---------- motion test: what the sensors say, and what that does to your movement ----------
 const DLOG=[],DLOG_N=1400;let dlA=0,calNext=null,dbgDist=0;
 function onMotion(e){onMotionCore(e);
@@ -532,8 +532,10 @@ function onMotionCore(e){
   const a=fwdA,now=performance.now(),dt=Math.min(.05,(e.interval>1?e.interval/1000:e.interval)||.016);dlA=a;
   // footsteps: walking bounces the phone up and down (pushes and pulls don't), so the bounce says "you are walking"
   {const wz=fr?fr.R[2][0]*v3[0]+fr.R[2][1]*v3[1]+fr.R[2][2]*v3[2]:0;eV+=(Math.abs(wz)-eV)*(1-Math.exp(-dt/.25))}
-  lullT=eF<Math.max(STILL_E*1.5,eVwalk*.3)?lullT+dt:0;   // brief dips between steps don't count; a longer lull means you've stopped
-  const walkingNow=eV>Math.max(.45,eVwalk*.4)&&lullT<.15&&!turning;walkT=walkingNow?walkT+dt:0;   // a: + = away from you
+  lullT=eF<Math.max(STILL_E*1.2,eVwalk*.35)?lullT+dt:0;   // brief dips between steps don't count; a longer lull means you've stopped
+  const walkingNow=eV>Math.max(.3,eVwalk*.45)&&lullT<.15&&!turning,walkMode=walkingNow&&walkT>=.4&&lullT<.08;
+  // walking mode: your footsteps say you're walking, so nothing else (a quiet step, a backward sway) can end it or start a pull
+  if(walkMode&&pull&&!pull.move)pull=null;walkT=walkingNow?walkT+dt:0;   // a: + = away from you
   aS+=(a-aS)*(1-Math.exp(-dt/SMOOTH_T));                // smoothed reading: cancels the back-and-forth wobble of footsteps
   easeT=Math.abs(aS)>EASE_MIN?(Math.sign(aS)==Math.sign(easeT||aS)?easeT+dt*Math.sign(aS):dt*Math.sign(aS)):0;   // how long it has leaned one way
   mbuf.push({a,dt,t:now});while(mbuf.length&&now-mbuf[0].t>300)mbuf.shift();
@@ -556,28 +558,30 @@ function onMotionCore(e){
     return}
   // when the phone stops, forward movement glides out over a moment (TAPER_T) instead of stopping dead
   const coast=()=>{if(coastV>.002){portalV=coastV;moveDue+=coastV*PORTAL_GAIN*dt;coastV*=Math.exp(-dt/TAPER_T)}else{coastV=0;portalV=0}};
-  if(push){if(follow(push)){const real=push.peak>.15;push=null;ended(real);coast()}else if(push.t>.3&&push.qT>0)coast();else{   // after a turn, if you're still walking (footsteps still shaking the phone), ease back up to your pace from before it
+  if(push){const fin=follow(push);if(walkMode){push.qT=0;if(push.v<0)push.v=0}
+    if(fin&&!walkMode){const real=push.peak>.15;push=null;ended(real);coast()}else if(!walkMode&&push.t>.3&&push.qT>0)coast();else{   // after a turn, if you're still walking (footsteps still shaking the phone), ease back up to your pace from before it
       if(push.vT!=null){if(eS>STILL_E*3&&push.v<push.vT){push.v+=(push.vT-push.v)*(1-Math.exp(-dt/.45));if(push.vT-push.v<.02)push.vT=null}else push.vT=null}
       // walking pace: learned from your walks; while you're clearly walking, your speed is kept up near it
       // (steady walking gives the sensor nothing to measure, so a speed lost in a turn or a missed first step can't come back by itself)
-      if(walkingNow&&push.t>1&&push.v>.15&&push.vT==null){cruiseV+=(Math.min(1.6,push.v)-cruiseV)*.004;eVwalk+=(eV-eVwalk)*.004}
-      if(walkT>.4&&push.t>.6&&push.qT==0&&aS>-.25){const tgt=.85*cruiseV*Math.max(.55,Math.min(1.35,Math.sqrt(eV/eVwalk)));if(push.v<tgt){const d=(tgt-push.v)*(1-Math.exp(-dt/.45));push.v+=d;push.lift=(push.lift||0)+d}}
+      if(walkMode&&push.t>1&&push.v-(push.lift||0)>.15&&push.vT==null){cruiseV+=(Math.min(1.6,push.v-(push.lift||0))-cruiseV)*.004;eVwalk+=(eV-eVwalk)*.004}
+      if(walkMode&&push.t>.3&&lullT<=.05&&aS>-.6){const tgt=.85*cruiseV*Math.max(.55,Math.min(1.35,Math.sqrt(eV/eVwalk)));if(push.v<tgt){const d=(tgt-push.v)*(1-Math.exp(-dt/.45));push.v+=d;push.lift=(push.lift||0)+d}}
       // any sign of stopping (slowing down, a lull in the shaking, the phone going quiet): take the added pace away fast, so you don't drift on
-      if(push.lift>0&&(aS<-.2||lullT>.04||push.qT>0)){const k=push.lift*(1-Math.exp(-dt/.08));push.lift-=k;push.v-=k}
+      if(push.lift>0&&(!walkingNow||lullT>.05||aS<-.6)){const k=push.lift*(1-Math.exp(-dt/.08));push.lift-=k;push.v-=k}
       coastV=Math.max(0,push.v);portalV=push.v;moveDue+=push.v*PORTAL_GAIN*dt}return}
   if(coastV>0&&!pull)coast();   // phone looks still: hold position while that's confirmed   // distance builds up per sensor reading, not per screen redraw
   if(pull){if(follow(pull)){const real=!pull.ghost&&pull.peak>.15;pull=null;portalV=0;ended(real)}
     else if(pull.move){portalV=pull.v;moveDue+=pull.v*PORTAL_GAIN*dt;return}
     else if(!pull.ghost&&pull.t>FWD_OVER_T&&(a>PUSH_MIN||easeT>=EASE_HOLD)){pull=null;lastEnd=now-(easeT+SMOOTH_T)*1000}   // backward motion never cancels a step forward: drop it, start fresh below
     else return}   // a pull: tracked to its end so its stop can't count as a push; moves you back only if it started from rest
-  if(!push&&!pull&&walkT>.6&&lullT==0&&now-realEndAt>500){push={v:cruiseV*.6,t:.6,dir:1,peak:cruiseV*.6,eMax:eS};coastV=push.v;return}   // walking but nothing moving you: start walking
+  if(!push&&walkMode){pull=null;push={v:cruiseV*.6,t:.6,dir:1,peak:cruiseV*.6,eMax:eS};coastV=push.v;return}   // walking but nothing moving you: start walking   // walking but nothing moving you: start walking
   const quick=Math.abs(a)>PUSH_MIN,gentle=Math.abs(easeT)>=EASE_HOLD;
   // just after a movement, its own slowing-down (or the phone coming back) is not a new movement: follow it, but it moves nothing
-  if(now<restUntil){if(quick){pull={v:0,t:0,dir:Math.sign(a),peak:0,ghost:true}}return}   // a sharp push, or a slow steady speed-up such as stepping forward
+  if(now<restUntil){if(quick&&!walkMode){pull={v:0,t:0,dir:Math.sign(a),peak:0,ghost:true}}return}   // a sharp push, or a slow steady speed-up such as stepping forward
   if(!quick&&!gentle)return;
   const dir=quick?Math.sign(a):Math.sign(easeT);let v=0;
   if(quick)for(let i=mbuf.length-1;i>=0&&mbuf[i].a*dir>.2&&mbuf[i].t>lastEnd;i--)v+=mbuf[i].a*mbuf[i].dt;   // include the gentle start of the push
   else{const since=Math.max(lastEnd,now-(Math.abs(easeT)+SMOOTH_T)*1000);for(const m of mbuf)if(m.t>since)v+=m.a*m.dt;if(v*dir<=0)return}   // speed gained over the slow speed-up so far
+  if(dir<0&&walkMode)return;   // a backward sway while walking is not a pull
   const g={v,t:0,dir,peak:Math.abs(v)};
   if(dir>0){push=g;portalV=v;moveDue+=v*PORTAL_GAIN*dt}
   else{pull=g;coastV=0;   // pulling toward you moves you back, but only if the phone was held still just before: the slowing at the end of
@@ -1414,7 +1418,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v97</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v98</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
