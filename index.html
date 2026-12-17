@@ -196,6 +196,10 @@ const BUSH_W=256,BUSH_H=160;let BUSH=null;
 {const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=BUSH_W;c.height=BUSH_H;const g=c.getContext('2d');g.drawImage(im,0,0,BUSH_W,BUSH_H);
   const a=new Uint32Array(g.getImageData(0,0,BUSH_W,BUSH_H).data.buffer).map(p=>(p>>>24)>127?(p|0xff000000)>>>0:0);
   const f=new Uint32Array(a.length);for(let y=0;y<BUSH_H;y++)for(let x=0;x<BUSH_W;x++)f[y*BUSH_W+x]=a[y*BUSH_W+BUSH_W-1-x];BUSH=[a,f]};im.src='bush.png'}
+// the radio (the song's source): 200x225 with soft transparency at the bottom, as if half sunk in the sand
+const RAD_W=200,RAD_H=225;let RADIO=null;
+{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=RAD_W;c.height=RAD_H;const g=c.getContext('2d');g.drawImage(im,0,0);
+  RADIO=new Uint32Array(g.getImageData(0,0,RAD_W,RAD_H).data.buffer).slice()};im.src='radio.png'}
 // sand: rippled, speckled 256px tile
 const SAND=new Uint32Array(256*256);
 {const n2=(x,y,s)=>{const X=Math.floor(x/s),Y=Math.floor(y/s),fx=x/s-X,fy=y/s-Y,h=(i,j)=>hs(((i%(256/s))+(256/s))%(256/s)*57+((j%(256/s))+(256/s))%(256/s)*131+s),
@@ -375,7 +379,7 @@ function buildDesert(){
   // the singing bush: one of them, picked at random from those far away (over ~250 ft); moved to the middle of its square for the box
   const far=sprites.filter(b=>Math.hypot(b.x-px,b.y-py)*FT>250&&b.x>3&&b.y>3&&b.x<N-3&&b.y<N-3);
   const sb=far.length?far[Math.random()*far.length|0]:sprites.reduce((a,b)=>Math.hypot(b.x-px,b.y-py)>Math.hypot(a.x-px,a.y-py)?b:a);
-  sb.song=true;sb.x=Math.floor(sb.x)+.5;sb.y=Math.floor(sb.y)+.5;songAt={x:sb.x,y:sb.y};
+  sb.song=true;sb.t='radio';sb.wq=.3;sb.hq=.3*RAD_H/RAD_W;sb.x=Math.floor(sb.x)+.5;sb.y=Math.floor(sb.y)+.5;songAt={x:sb.x,y:sb.y};
   seen=new Uint8Array(N*N);mapOX=mapOY=0;badgeT=-1;box=null;inDesert=true;t0=performance.now()}
 function build(){box=null;inDesert=false;
   {const plan=floorPlan(floor);if(plan&&loadFloor(plan))return}   // a floor you designed
@@ -1043,6 +1047,13 @@ function render(now){
   const inv=1/(pX*dY-dX*pY);
   const list=sprites.map(s=>{const sx=s.x-px,sy=s.y-py;return{s,tx:inv*(dY*sx-dX*sy),ty:inv*(-pY*sx+pX*sy)}}).filter(o=>o.ty>.1).sort((a,b)=>b.ty-a.ty);
   for(const o of list){
+    if(o.s.t=='radio'){if(!RADIO)continue;const sw=o.s.wq*F/o.ty,sh=o.s.hq*F/o.ty,scx=W/2*(1+o.tx/o.ty),bot=HZ+EYE*F/o.ty+sh*.04,top=bot-sh;   // sits a touch into the sand
+      const x0=Math.max(0,Math.ceil(scx-sw/2)),x1=Math.min(W,scx+sw/2),y0=Math.max(0,Math.ceil(top)),y1=Math.min(H,bot);
+      for(let x=x0;x<x1;x++){if(o.ty>=zb[x])continue;o.s.seen=true;const tx=Math.min(RAD_W-1,((x-(scx-sw/2))*RAD_W/sw)|0);
+        for(let y=y0;y<y1;y++){const c=RADIO[Math.min(RAD_H-1,((y-top)*RAD_H/sh)|0)*RAD_W+tx],al=c>>>24;if(al<8)continue;const i=y*W+x;
+          if(al>247){buf[i]=(c|0xff000000)>>>0;continue}const p=buf[i],k=al,q=256-k;   // RADIO is RGBA bytes (little-endian: A B G R)
+          buf[i]=(0xff000000|((((p>>16)&255)*q+((c>>16)&255)*k)>>8<<16)|((((p>>8)&255)*q+((c>>8)&255)*k)>>8<<8)|(((p&255)*q+(c&255)*k)>>8))>>>0}}
+      continue}
     if(o.s.t=='bush'){if(!BUSH)continue;const tex=BUSH[o.s.fl],sw=o.s.wq*F/o.ty,sh=o.s.hq*F/o.ty,scx=W/2*(1+o.tx/o.ty),bot=HZ+EYE*F/o.ty,top=bot-sh;
       const x0=Math.max(0,Math.ceil(scx-sw/2)),x1=Math.min(W,scx+sw/2),y0=Math.max(0,Math.ceil(top)),y1=Math.min(H,bot);
       for(let x=x0;x<x1;x++){if(o.ty>=zb[x])continue;o.s.seen=true;const tx=Math.min(BUSH_W-1,((x-(scx-sw/2))*BUSH_W/sw)|0);
@@ -1132,7 +1143,7 @@ function drawPhone(){
   // size the map so everything revealed (and you) fits the screen, as the map turns with you
   {let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;const add=(x,y)=>{const u=c*x-sn*y,v=sn*x+c*y;if(u<u0)u0=u;if(u>u1)u1=u;if(v<v0)v0=v;if(v>v1)v1=v};
    add(px,py);for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(map[y][x]&&shown0(x,y))add(x+.5,y+.5);
-   if(inDesert){for(const b of sprites)if(b.t=='bush'&&b.seen)add(b.x,b.y);if(box)add(box.x+.5,box.y+.5)}
+   if(inDesert){for(const b of sprites)if((b.t=='bush'||b.t=='radio')&&b.seen)add(b.x,b.y);if(box)add(box.x+.5,box.y+.5)}
    const pad=(Math.abs(c)+Math.abs(sn))/2+.6,uc=(u0+u1)/2,vc=(v0+v1)/2;
    const cap=MAPCS*(devAt?devAt.k/devAt.k0:1),fit=Math.min(cap,(mw-6)/(u1-u0+2*pad),(mh-8)/(v1-v0+2*pad));
    const wcx=c*uc+sn*vc,wcy=-sn*uc+c*vc;   // centre of the revealed area, in the world
@@ -1147,7 +1158,7 @@ function drawPhone(){
   const shown=(x,y)=>seen[y*N+x]||(sWall(x-1,y)||sWall(x+1,y))&&(sWall(x,y-1)||sWall(x,y+1));
   for(let y=Y0;y<=Y1;y++)for(let x=X0;x<=X1;x++){const v=map[y][x];if(!v||v==9||!shown(x,y))continue;m.fillStyle=v==6?'#4dff8a':'#62c4e6';m.fillRect(x-.01,y-.01,1.02,1.02)}   // walls + exit only
   if(inDesert){const r=Math.max(.2,1.3/cs);m.fillStyle='#5dea8c';   // bushes you've seen: small dots that stay visible when zoomed out
-    for(const b of sprites)if(b.t=='bush'&&b.seen){m.beginPath();m.arc(b.x,b.y,r*(b.wq/.42),0,7);m.fill()}
+    for(const b of sprites)if((b.t=='bush'||b.t=='radio')&&b.seen){m.beginPath();m.arc(b.x,b.y,r*(b.t=='radio'?.8:b.wq/.42),0,7);m.fill()}
     if(box&&box.h>.05){m.strokeStyle='#62c4e6';m.lineWidth=Math.max(.12,1/cs);m.strokeRect(box.x+.08,box.y+.08,.84,.84);   // the box, with its doors marked
       m.fillStyle='#4dff8a';const d=box;m.fillRect(d.dx==1?d.x+.84:d.dx==-1?d.x:d.x+.3,d.dy==1?d.y+.84:d.dy==-1?d.y:d.y+.3,d.dx?.16:.4,d.dy?.16:.4)}}
   m.restore();
@@ -1457,7 +1468,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v101</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v102</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
