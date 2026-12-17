@@ -247,7 +247,7 @@ const SPRE={lamp:new Uint16Array(T*T).fill(256)};
 
 // ---------- ceiling screens: scale, geometry, video and positional audio ----------
 // Scale: the camera sits at half wall height. Eyes at 6 ft => 1 map square = 12 ft (walls 12 ft tall).
-const MAPCS=3.4,FT=12,EYE=.5,HEAR_FT=80,MAIN_FT=55,SCREEN_GAP=20/FT;     // clearly heard up to 55 ft, faintly out to 80 ft; screens at least 20 ft apart (two can be heard at once)
+const MAPCS=1.13,FT=12,EYE=.5,HEAR_FT=80,MAIN_FT=55,SCREEN_GAP=20/FT;     // clearly heard up to 55 ft, faintly out to 80 ft; screens at least 20 ft apart (two can be heard at once)
 const SWID=.7,FL=.39,TIL=20*Math.PI/180,ZT=.98,ZB=ZT-FL*Math.cos(TIL),KB=FL*Math.sin(TIL),ZC=(ZT+ZB)/2;
 const VW=256,VH=144,vcv=document.createElement('canvas');vcv.width=VW;vcv.height=VH;
 const vctx=vcv.getContext('2d',{willReadFrequently:true});
@@ -1160,16 +1160,6 @@ function drawPhone(){
   m.restore();
   {const ax=ox+cs*(c*px-sn*py-ucc),ay=oy+cs*(sn*px+c*py-vcc);   // you
    m.fillStyle='#fff';m.beginPath();m.moveTo(ax,ay-3);m.lineTo(ax+2.2,ay+2.2);m.lineTo(ax,ay+1);m.lineTo(ax-2.2,ay+2.2);m.closePath();m.fill()}
-  // revealed map off the edge of the screen: a blinking red triangle at the edge, pointing that way (one per direction)
-  if(Math.floor(performance.now()/350)%2==0){const hit=new Uint8Array(8),M=3;
-    const chk=(X,Y)=>{const sx=ox+cs*(c*X-sn*Y-ucc),sy=oy+cs*(sn*X+c*Y-vcc);if(sx>=-M&&sx<=mw+M&&sy>=-M&&sy<=mh+M)return;
-      hit[((Math.round(Math.atan2(sy-oy,sx-ox)/(Math.PI/4))%8)+8)%8]=1};
-    for(let y=0;y<N;y++)for(let x=0;x<N;x++){const v=map[y][x];if(v&&v!=9&&shown0(x,y))chk(x+.5,y+.5)}
-    if(inDesert){for(const b of sprites)if((b.t=='bush'||b.t=='radio')&&b.seen)chk(b.x,b.y);if(box&&box.h>.05)chk(box.x+.5,box.y+.5)}
-    m.fillStyle='#ff2b2b';const s2=Math.max(3,Math.min(mw,mh)*.07);
-    for(let i=0;i<8;i++){if(!hit[i])continue;const a=i*Math.PI/4,dx=Math.cos(a),dy=Math.sin(a);
-      const k=Math.min(Math.abs(dx)>1e-6?(mw/2-s2*1.2)/Math.abs(dx):1e9,Math.abs(dy)>1e-6?(mh/2-s2*1.2)/Math.abs(dy):1e9),tx=ox+dx*k,ty=oy+dy*k;
-      m.beginPath();m.moveTo(tx+dx*s2,ty+dy*s2);m.lineTo(tx-dx*s2*.6-dy*s2*.8,ty-dy*s2*.6+dx*s2*.8);m.lineTo(tx-dx*s2*.6+dy*s2*.8,ty-dy*s2*.6-dx*s2*.8);m.closePath();m.fill()}}
   }
   for(const[g,f]of[[glowA,4],[glowB,2]]){const gw=Math.max(1,mw/f|0),gh=Math.max(1,mh/f|0);if(g.width!=gw||g.height!=gh){g.width=gw;g.height=gh}
     const gc=g.getContext('2d');gc.imageSmoothingEnabled=true;gc.clearRect(0,0,gw,gh);gc.drawImage(mapCv,0,0,gw,gh)}
@@ -1474,7 +1464,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v104</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v105</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
