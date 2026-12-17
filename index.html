@@ -1132,7 +1132,7 @@ function drawBadge(){
   ctx.drawImage(badgeArt(),X0,Y,dw,dh)}
 function drawPhone(){
   if(phoneK<=.01||!devImg.complete||!devImg.naturalWidth)return;
-  const e=1-(1-phoneK)**3,k0=Math.min(.74*H/DEV.h,.52*W/DEV.w),kB=Math.min(.98*W/DEV.w,.92*H/DEV.h),zb=bigK*bigK*(3-2*bigK),
+  const e=1-(1-phoneK)**3,k0=Math.min(.74*H/DEV.h,.52*W/DEV.w),kB=Math.min(1.2*W/DEV.w,1.12*H/DEV.h),zb=bigK*bigK*(3-2*bigK),
     k=k0+(kB-k0)*zb,dw=DEV.w*k,dh=DEV.h*k;
   const bob=Math.abs(Math.sin(walk))*-5*(1-zb*.6),sway=Math.sin(walk*.5)*4*(1-zb*.6);
   const X=(W-dw-W*.02)*(1-zb)+(W-dw)/2*zb+sway,up=H-dh*.95,down=H+8,Y=down+(up-down)*e+bob+drop;   // looking up leaves the device below
@@ -1203,6 +1203,7 @@ function loop(now){
   if(state=='cal')calStep(dt);
   if(badgeT>=0){badgeT+=dt;if(badgeT>3.7)badgeT=-1}
   grabVideo();updateAudio();
+  if(bigOn&&(velF>.05||walkOn||portalV>.1))bigOn=false;   // start walking forward: lower the device back down
   mapDT=dt;bigK=Math.max(0,Math.min(1,bigK+(bigOn?1:-1)*dt*3.5));
   phoneK=Math.max(0,Math.min(1,phoneK+(showMap&&state=='play'&&!scan.on&&!door.open?1:-1)*dt*4));
   dk=inDesert?0:darkOn?Math.min(1,dk+dt*1.6):Math.max(0,dk-dt*1.6);toast=Math.max(0,toast-dt);
@@ -1464,7 +1465,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v105</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v106</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
