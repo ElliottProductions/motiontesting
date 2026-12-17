@@ -327,7 +327,7 @@ function updateAudio(){
    if(inDesert&&songAt&&state=='play'){const ft=Math.hypot(songAt.x-px,songAt.y-py,.2)*FT;
      // close up: like a screen (8% at 55 ft); further out it keeps carrying, fading slowly but never below a faint 3%
      {const vol=(ft<=MAIN_FT?1-ft/MAIN_FT*.92:.03+.05*Math.exp(-(ft-MAIN_FT)/300))*songFade,p=ft<3?0:Math.sin(Math.atan2(songAt.y-py,songAt.x-px)-ang);
-       const R=.5+(panMax(ft)/100-.5)*p,L=1-R,m=Math.max(L,R);sl=vol*L/m;sr=vol*R/m}}
+       const pm=ft<=15?panMax(ft)/100:ft>=20?1:panMax(ft)/100+(1-panMax(ft)/100)*(ft-15)/5,R=.5+(pm-.5)*p,L=1-R,m=Math.max(L,R);sl=vol*L/m;sr=vol*R/m   /* open desert, no walls to bounce off: past 15 ft, a sound off to one side is in that ear only */}}
    if(sgL){const t=ac.currentTime;sgL.gain.setTargetAtTime(sl,t,.05);sgR.gain.setTargetAtTime(sr,t,.05)}}
   const sum=Lt+Rt||1;hear={feet:near,n,vol:Math.max(Lt,Rt),L:Math.round(Lt/sum*100),R:Math.round(Rt/sum*100)}}
 function grabVideo(){if(vid.readyState>=2){try{vctx.drawImage(vid,0,0,VW,VH);vtex=new Uint32Array(vctx.getImageData(0,0,VW,VH).data.buffer)}catch(e){}}}
@@ -1467,7 +1467,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v107</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v108</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
