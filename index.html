@@ -956,6 +956,7 @@ function drawClouds(){const dX=Math.cos(ang),dY=Math.sin(ang),pX=-dY*.66,pY=dX*.
   for(const[ty,cx,g]of list){const cy=HZ-(g.z-EYE)*F/ty,r=g.s*F/ty;ctx.globalAlpha=Math.min(1,g.life/1.4)*.42;ctx.drawImage(PUFF,cx-r,cy-r,2*r,2*r)}
   ctx.globalAlpha=1}
 function boxStep(dt){sandStep(dt);
+  if(inDesert){const r=sprites.find(q=>q.song);if(r&&!r.alt&&Math.hypot(r.x-px,r.y-py)<.3){r.alt=true;r.hq=r.wq*RAD2_H/RAD2_W}}   // walked right over the radio: it changes (any time, before or after the box comes up)
   if(inDesert&&!box&&songAt){const sb=sprites.find(q=>q.song);
     if(sb&&!riseAt&&Math.hypot(sb.x-px,sb.y-py)<1.6)riseAt=performance.now()+2000;   // you've found it... two seconds later, the ground moves
     if(sb&&riseAt&&performance.now()>=riseAt){riseAt=0;
@@ -963,7 +964,7 @@ function boxStep(dt){sandStep(dt);
       const rx=Math.floor(sb.x),ry=Math.floor(sb.y),opts=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]].filter(([a,b])=>rx+a>1&&ry+b>1&&rx+a<N-2&&ry+b<N-2);
       const [ox,oy]=opts[Math.random()*opts.length|0],cx=rx+ox,cy=ry+oy,vx=px-(cx+.5),vy=py-(cy+.5);
       const dx=Math.abs(vx)>=Math.abs(vy)?Math.sign(vx)||1:0,dy=dx?0:Math.sign(vy)||1;   // doors toward you
-      box={x:cx,y:cy,dx,dy,h:0,open:0,ph:'rise',t:0};sfxRumble(BOX_RISE+.3,.8);setTimeout(()=>{if(sb&&inDesert){sb.alt=true;sb.hq=sb.wq*RAD2_H/RAD2_W}},500)}}   // half a second into the rumble: the radio changes
+      box={x:cx,y:cy,dx,dy,h:0,open:0,ph:'rise',t:0};sfxRumble(BOX_RISE+.3,.8)}}
   // anyone standing where it comes up gets shoved off that square
   if(box&&box.ph=='rise'){const m=.3,lx=px-box.x,ly=py-box.y;
     if(lx>-m&&lx<1+m&&ly>-m&&ly<1+m){const d=[lx+m,1+m-lx,ly+m,1+m-ly],k=d.indexOf(Math.min(...d)),st=Math.min(d[k],3*dt);
@@ -1700,7 +1701,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v135</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v136</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
