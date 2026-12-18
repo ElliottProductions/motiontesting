@@ -259,8 +259,9 @@ fetch('screen.mp4').then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>{vid.src
 // ---------- the desert song (played from the bush, then from the box) ----------
 // decoded straight into the sound engine (iPhones don't reliably play several audio/video elements at once)
 let sgL=null,sgR=null,songFade=1,songBuf=null,songNode=null,songData=fetch('song.mp3').then(r=>r.arrayBuffer()).catch(()=>null);
+let songLP=null;   // the song's muffler: closes down when the song is behind you
 function songStart(){if(!ac||!sgL||songNode)return;
-  const go=()=>{if(songNode||!inDesert||desertDone)return;const n=ac.createBufferSource();n.buffer=songBuf;n.loop=true;n.connect(sgL);n.connect(sgR);n.start();songNode=n};
+  const go=()=>{if(songNode||!inDesert||desertDone)return;const n=ac.createBufferSource();n.buffer=songBuf;n.loop=true;n.connect(songLP||sgL);if(!songLP)n.connect(sgR);n.start();songNode=n};
   if(songBuf)go();else songData.then(d=>d&&ac.decodeAudioData(d.slice(0),b=>{songBuf=b;go()},()=>{}))}
 function songStop(){if(songNode){try{songNode.stop()}catch(e){}songNode=null}}
 // ---------- opening music ----------
@@ -284,7 +285,8 @@ function startAV(){wantPlay=true;
     gL=ac.createGain();gR=ac.createGain();gL.gain.value=gR.gain.value=0;
     src.connect(gL);src.connect(gR);gL.connect(mg,0,0);gR.connect(mg,0,1);mg.connect(ac.destination);makeHum();
     try{const m2=ac.createChannelMerger(2);sgL=ac.createGain();sgR=ac.createGain();sgL.gain.value=sgR.gain.value=0;
-      sgL.connect(m2,0,0);sgR.connect(m2,0,1);m2.connect(ac.destination)}catch(e){sgL=sgR=null}}
+      sgL.connect(m2,0,0);sgR.connect(m2,0,1);m2.connect(ac.destination);
+      try{songLP=ac.createBiquadFilter();songLP.type='lowpass';songLP.frequency.value=18000;songLP.Q.value=.5;songLP.connect(sgL);songLP.connect(sgR)}catch(e){songLP=null}}catch(e){sgL=sgR=null}}
     if(ac.state=='suspended')ac.resume()}catch(e){gL=gR=null}
   if(vid.src){const p=vid.play();if(p&&p.catch)p.catch(()=>{})}
   if(inDesert&&!desertDone)songStart()}
@@ -328,7 +330,10 @@ function updateAudio(){
      // close up: like a screen (8% at 55 ft); further out it keeps carrying, fading slowly but never below a faint 3%
      {const vol=(ft<=MAIN_FT?1-ft/MAIN_FT*.92:.03+.05*Math.exp(-(ft-MAIN_FT)/300))*songFade,p=ft<3?0:Math.sin(Math.atan2(songAt.y-py,songAt.x-px)-ang);
        const pm=ft<=15?panMax(ft)/100:ft>=20?1:panMax(ft)/100+(1-panMax(ft)/100)*(ft-15)/5,R=.5+(pm-.5)*p,L=1-R,m=Math.max(L,R);sl=vol*L/m;sr=vol*R/m   /* open desert, no walls to bounce off: past 15 ft, a sound off to one side is in that ear only */}}
-   if(sgL){const t=ac.currentTime;sgL.gain.setTargetAtTime(sl,t,.05);sgR.gain.setTargetAtTime(sr,t,.05)}}
+   if(sgL){const t=ac.currentTime;sgL.gain.setTargetAtTime(sl,t,.05);sgR.gain.setTargetAtTime(sr,t,.05)}
+   // behind you: muffled (high notes rolled off), smoothly more so the further round it is; not when you're right next to it
+   if(songLP&&inDesert&&songAt){const ft=Math.hypot(songAt.x-px,songAt.y-py)*FT,bk=ft<3?0:(1-Math.cos(Math.atan2(songAt.y-py,songAt.x-px)-ang))/2*Math.min(1,(ft-3)/7);
+     songLP.frequency.setTargetAtTime(18000*Math.pow(900/18000,bk*bk),ac.currentTime,.08)}}
   const sum=Lt+Rt||1;hear={feet:near,n,vol:Math.max(Lt,Rt),L:Math.round(Lt/sum*100),R:Math.round(Rt/sum*100)}}
 function grabVideo(){if(vid.readyState>=2){try{vctx.drawImage(vid,0,0,VW,VH);vtex=new Uint32Array(vctx.getImageData(0,0,VW,VH).data.buffer)}catch(e){}}}
 // each screen is two panels back to back (a V shape), both tilted forward to face down at you; draw the one facing you
@@ -1501,7 +1506,7 @@ if(!desertDone)buildDesert();else build();state='title';layout();needLayout=true
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v114</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v115</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
