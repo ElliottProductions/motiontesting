@@ -657,7 +657,7 @@ function onMotionCore(e){
   {const stepping=eV>Math.max(.3,eVwalk*.45)&&lullT<.1;   // a pause in the steps means you've stopped (slowing down doesn't)
    // backward pull, measured on its own (never reset by the push/pull logic): a stop fades in a moment, walking backward keeps pulling
    bE+=(a-bE)*(1-Math.exp(-dt/.25));if(turnRate>.8)bigTurnAt=now;
-   bOutT=!walkOn&&!turning&&turnRate<1&&bE<-.35?bOutT+dt:0;
+   bOutT=!walkOn&&!turning&&turnRate<1&&bE<-backOut?bOutT+dt:0;
    if(walkOn){
      if(!stepping){walkOn=false;walkEndAt=now;coastV=walkDir>0?Math.max(0,walkV)*.5:0;push=null;pull=null;ended(true)}
      else{   // your speed: what you started the walk at, rising and falling with how bouncy your steps are compared with then
@@ -665,7 +665,7 @@ function onMotionCore(e){
        // walking backward, then a strong forward push that keeps going (far beyond a backward step's wobble): you've switched to walking forward
        if(walkDir<0){flipT=aS>.8&&!turning?flipT+dt:0;if(flipT>=.2){walkDir=1;flipT=0;walkV=Math.max(.15,Math.min(walkV,.3));walkBase=cruiseV*.8;eVref=eV;walkTm=0}}else flipT=0;
        // walking forward, then a strong backward pull that keeps going (well past slowing down), with no sharp turn just before: now walking backward
-       if(walkDir>0){bInT=bE<-.6&&!turning&&turnRate<.6&&now-bigTurnAt>1000?bInT+dt:0;if(bInT>=.35){walkDir=-1;bInT=0;walkV=.35;walkBase=cruiseV*BACK_K;eVref=eV;walkTm=0}}else bInT=0;
+       if(walkDir>0){bInT=bE<-backIn&&!turning&&turnRate<.6&&now-bigTurnAt>1000?bInT+dt:0;if(bInT>=.35){walkDir=-1;bInT=0;walkV=.35;walkBase=cruiseV*BACK_K;eVref=eV;walkTm=0}}else bInT=0;
        const tgt=walkBase*Math.max(.5,Math.min(1.5,Math.sqrt(eV/Math.max(.2,eVref))))*(turning?.75:1)*(aS*walkDir<-.5?.3:1);   // braking hard: ease right down (but keep walking if the steps go on)
        walkV+=(tgt-walkV)*(1-Math.exp(-dt/(walkDir<0?BACK_RAMP:.4)));push=null;pull=null;portalV=walkV*walkDir;moveDue+=walkV*walkDir*PORTAL_GAIN*dt;
        if(!turning)eVwalk+=(eV-eVwalk)*.002;return}}
@@ -723,7 +723,7 @@ function onMotionCore(e){
 // A quick sideways shift from standing slides you that way (scaled like a push). Sideways shift plus footsteps = strafing, which
 // carries on while you keep stepping and stops when the steps stop. Ignored while you turn, roll the phone, or walk forward/back
 // (turning swings the phone sideways in an arc, rolling swings it too, and walking sways the body left and right every step).
-const SIDE_MIN=.6,STRAFE_K=.75;   // a sideways speed-up of 0.6 m/s² starts one; strafing goes at 75% of your forward pace
+const SIDE_MIN=.6,STRAFE_K=.75;let sideMin=SIDE_MIN,backOut=.35,backIn=.6;   // sideMin/backOut/backIn: set per player by the scan screen's steps   // a sideways speed-up of 0.6 m/s² starts one; strafing goes at 75% of your forward pace
 function strafeStep(la,now,dt,fr){
   latS+=(la-latS)*(1-Math.exp(-dt/.08));
   {const re=fr?Math.asin(Math.max(-1,Math.min(1,fr.R[2][0]))):null;   // how far the phone is rolled to one side
@@ -749,8 +749,8 @@ function strafeStep(la,now,dt,fr){
   // a sharp shift, or a gentle sideways speed-up kept up for a fifth of a second (how a sideways step usually begins)
   // clearly sideways. Pushes and pulls carry on alongside, so a sidestep with a push goes diagonally.
   const clear=Math.abs(latS)>1.5*Math.abs(aS)&&eF<4;
-  if(clear&&Math.abs(latS)>.3&&(sideEase===0||Math.sign(latS)==Math.sign(sideEase))){sideEase+=Math.sign(latS)*dt;sideEaseV+=la*dt}else{sideEase=0;sideEaseV=0}
-  if(clear&&Math.abs(latS)>SIDE_MIN){side={v:latS*.12,t:0,dir:Math.sign(latS),peak:Math.abs(latS*.12),base:moveDoneS+moveDueS};sideEase=0;sideEaseV=0}
+  if(clear&&Math.abs(latS)>.3*sideMin/SIDE_MIN&&(sideEase===0||Math.sign(latS)==Math.sign(sideEase))){sideEase+=Math.sign(latS)*dt;sideEaseV+=la*dt}else{sideEase=0;sideEaseV=0}
+  if(clear&&Math.abs(latS)>sideMin){side={v:latS*.12,t:0,dir:Math.sign(latS),peak:Math.abs(latS*.12),base:moveDoneS+moveDueS};sideEase=0;sideEaseV=0}
   else if(clear&&Math.abs(sideEase)>=.2){side={v:sideEaseV,t:Math.abs(sideEase),dir:Math.sign(sideEase),peak:Math.abs(sideEaseV),base:moveDoneS+moveDueS};sideEase=0;sideEaseV=0}}
 // ---- sensor readout: tap the bottom-left corner 3 times quickly to show/hide (for checking other phones) ----
 const sensBox=document.createElement('div');sensBox.style.cssText='position:fixed;left:6px;bottom:18px;z-index:100;background:rgba(0,0,0,.8);color:#8fe;font:11px/1.35 monospace;padding:6px 8px;border:1px solid #2a6;border-radius:4px;white-space:pre;pointer-events:none;display:none';
@@ -761,7 +761,7 @@ setInterval(()=>{const ds={...dstat};dstat.frames=dstat.phone=dstat.worst=0;cons
   if(sensBox.style.display=='none')return;const d=x=>(x*180/Math.PI).toFixed(0);
   sensBox.textContent=[`permission  ${sens.perm}   look on: ${tiltOn}`,`orientation ${sens.rO.toFixed(0)}/s  beta ${(+sens.beta).toFixed(0)}  gamma ${(+sens.gamma).toFixed(0)}`,
    `motion      ${sens.rM.toFixed(0)}/s  interval ${sens.iv}`,`clean accel ${sens.acc}   gyroscope ${sens.rot}   flip ${axSign}`,
-   `tilt ${d(pitch)}°  turning ${d(turnRate)}°/s${turning?' (TURN)':''}  offset ${fBias.toFixed(2)}`,`walking ${walkT>.4?'yes':'no'}  pace ${cruiseV.toFixed(2)}  bounce ${eV.toFixed(1)}/${eVwalk.toFixed(1)}`,`moving ${push?'push':pull?(pull.ghost?'settle':pull.move?'pull':'pull(ignored)'):'-'}  speed ${portalV.toFixed(2)}  still ${stillT.toFixed(1)}s`,
+   `tilt ${d(pitch)}°  turning ${d(turnRate)}°/s${turning?' (TURN)':''}  offset ${fBias.toFixed(2)}`,`walking ${walkT>.4?'yes':'no'}  pace ${cruiseV.toFixed(2)}  bounce ${eV.toFixed(1)}/${eVwalk.toFixed(1)}`,`scan tuned  sidestep ${sideMin.toFixed(2)}  back ${backOut.toFixed(2)}/${backIn.toFixed(2)}`,`moving ${push?'push':pull?(pull.ghost?'settle':pull.move?'pull':'pull(ignored)'):'-'}  speed ${portalV.toFixed(2)}  still ${stillT.toFixed(1)}s`,
    `frames ${ds.frames*4}/s  slow ${ds.slow}  worst ${ds.worst.toFixed(0)}ms  view ${W}x${H}`,
    `device drawn ${ds.phone*4}/s  resizes ${dstat.resizes}  lost ${dstat.lost}`,
    `errors ${sens.err} ${sens.lastErr}`].join('\n')},250);
@@ -853,24 +853,43 @@ function calSample(v3){if(!cal)return;const now=performance.now();
   const dtm=Math.min(.05,Math.max(.005,(now-(cal.lastT||now))/1000));cal.lastT=now;
   if(spread<thr&&up){cal.hold+=dtm;cal.m=m}else cal.hold=0;
   cal.ok=spread<thr;cal.up=up;
-  if(cal.hold>=CAL_HOLD){devBias=cal.m.slice();fBias=0;calDone=true;cal.steps={t0:now,n:0,lastStep:0,wzS:0,v:0,vMax:0,eSum:0,eN:0,hiT:0};
+  if(cal.hold>=CAL_HOLD){devBias=cal.m.slice();fBias=0;calDone=true;cal.steps=calStage('fwd',now);
     if(lastOri)pitch0=Math.asin(Math.max(-1,Math.min(1,-lastOri.R[2][2])))}}   // upright is level
-// stage 2: three steps forward. Each step is a bounce of the phone; we measure how strong the bounce is and how fast you walk.
+// stage 2 onwards: steps. Three forward (how bouncy your steps are, how fast you walk), then two backward (how hard you pull
+// back), two to the left and two to the right (how sharply you shift sideways). Each sets the thresholds for that move, for you.
+const CAL_STAGES=['fwd','back','left','right'],CAL_NEED={fwd:3,back:2,left:2,right:2},CAL_STAGE_MAX=12000;
+function calStage(kind,now){return{kind,t0:now,n:0,lastStep:0,wzS:0,v:0,vMax:0,eSum:0,eN:0,bS:0,bMin:0,latS:0,peak:0,armed:true,lArmed:true}}
+const stepsTuned={};   // what the scan measured (shown on the sensor readout)
+function calStageEnd(st,now,skipped){st.done=true;st.doneAt=now;st.skipped=skipped;
+  if(!skipped){
+    if(st.kind=='fwd'){const eAvg=st.eSum/Math.max(1,st.eN),pace=Math.max(.45,Math.min(1.3,st.vMax||cruiseV));eVwalk=Math.max(.3,Math.min(2,eAvg));cruiseV=pace;stepsCal={bounce:eVwalk,pace}}
+    else if(st.kind=='back'&&-st.bMin>.25){const k=Math.max(.6,Math.min(1.5,-st.bMin/1.17));backOut=.35*k;backIn=.6*k;stepsTuned.back=-st.bMin}   // 1.17: the pull these defaults were tuned on
+    else if((st.kind=='left'||st.kind=='right')&&st.peak>.25){stepsTuned[st.kind]=st.peak;
+      const ps=[stepsTuned.left,stepsTuned.right].filter(v=>v),avg=ps.reduce((a,b)=>a+b,0)/ps.length;sideMin=Math.max(SIDE_MIN*.6,Math.min(SIDE_MIN*1.5,avg*.5))}}}
 function calStepsSample(v3,now){const st=cal.steps;if(!lastOri||st.done)return;
   const dt=Math.min(.05,Math.max(.005,(now-(st.lastS||now))/1000));st.lastS=now;
   const c=[v3[0]-devBias[0],v3[1]-devBias[1],v3[2]-devBias[2]],R=lastOri.R,f=lastOri.f;
-  const wz=R[2][0]*c[0]+R[2][1]*c[1]+R[2][2]*c[2],fw=f?(R[0][0]*c[0]+R[0][1]*c[1]+R[0][2]*c[2])*f[0]+(R[1][0]*c[0]+R[1][1]*c[1]+R[1][2]*c[2])*f[1]:0;
-  st.wzS+=(wz-st.wzS)*(1-Math.exp(-dt/.03));
+  const wz=R[2][0]*c[0]+R[2][1]*c[1]+R[2][2]*c[2],wx=R[0][0]*c[0]+R[0][1]*c[1]+R[0][2]*c[2],wy=R[1][0]*c[0]+R[1][1]*c[1]+R[1][2]*c[2],
+    fw=f?wx*f[0]+wy*f[1]:0,lat=f?wx*f[1]-wy*f[0]:0;   // forward, and to your right, along the floor (the same as in the game)
+  st.wzS+=(wz-st.wzS)*(1-Math.exp(-dt/.03));st.bS+=(fw-st.bS)*(1-Math.exp(-dt/.25));st.latS+=(lat-st.latS)*(1-Math.exp(-dt/.08));
   const T=.9;   // a step: the up-and-down reading swings above this
-  if(st.wzS>T&&now-st.lastStep>280&&st.armed!==false){st.n++;st.lastStep=now;st.armed=false;if(st.n==1)st.walkT0=now}
-  if(st.wzS<T*.3)st.armed=true;
-  if(st.n>=1){st.v+=fw*dt;st.vMax=Math.max(st.vMax,st.v);st.eSum+=Math.abs(wz);st.eN++}   // speed picked up from the first step on, and the bounce size
-  if(st.n>=3&&now-st.lastStep>250){st.done=true;
-    const eAvg=st.eSum/Math.max(1,st.eN),pace=Math.max(.45,Math.min(1.3,st.vMax||cruiseV));
-    eVwalk=Math.max(.3,Math.min(2,eAvg));cruiseV=pace;stepsCal={bounce:eVwalk,pace};cal.doneT=now}}
+  if(st.kind=='left'||st.kind=='right'){   // a sidestep: a sharp shift that way
+    const d=st.kind=='right'?1:-1,v=st.latS*d;st.peak=Math.max(st.peak,v);
+    if(v>.35&&st.lArmed&&now-st.lastStep>350){st.n++;st.lastStep=now;st.lArmed=false}
+    if(v<.1)st.lArmed=true}
+  else{
+    if(st.wzS>T&&now-st.lastStep>280&&st.armed){st.n++;st.lastStep=now;st.armed=false}
+    if(st.wzS<T*.3)st.armed=true;
+    if(st.kind=='back')st.bMin=Math.min(st.bMin,st.bS);
+    if(st.kind=='fwd'&&st.n>=1){st.v+=fw*dt;st.vMax=Math.max(st.vMax,st.v);st.eSum+=Math.abs(wz);st.eN++}}   // speed picked up from the first step on, and the bounce size
+  if(st.n>=CAL_NEED[st.kind]&&now-st.lastStep>250)calStageEnd(st,now,false)}
+// move on to the next step stage (after a moment to see the dots filled), or finish
+function calStagesNext(now){const st=cal.steps;if(!st)return;
+  if(!st.done&&now-st.t0>CAL_STAGE_MAX)calStageEnd(st,now,true);   // didn't do it: keep the defaults for this one
+  if(st.done&&now-st.doneAt>600){const i=CAL_STAGES.indexOf(st.kind)+1;if(i<CAL_STAGES.length)cal.steps=calStage(CAL_STAGES[i],now);else if(cal.doneT<0)cal.doneT=now}}
 function calStep(dt){cal.t+=dt;headDelta=0;const now=performance.now();
   if(cal.doneT<0&&cal.t>1.2&&!tiltOn){calDone=true;cal.doneT=now-1000}   // motion blocked or missing: nothing to measure
-  if(cal.steps&&cal.doneT<0&&now-cal.steps.t0>12000){cal.steps.done=true;cal.steps.skipped=true;cal.doneT=now}   // no steps: keep the defaults
+  if(cal.steps&&cal.doneT<0)calStagesNext(now);
   if(cal.doneT>=0&&now-cal.doneT>=1000){cal=null;if(calNext=='dbg'){calNext=null;state='dbg';dbgEl.hidden=false;return}calTransStart(now);state='play';introMusicFade();t0=performance.now()}}   // scan done: the story song fades out
 // ---------- scan screen -> game: its last picture shrinks onto the handheld device's screen, then fades into the map ----------
 const CT_SHRINK=1.1,CT_FADE=.5;let calTrans=null;
@@ -910,10 +929,14 @@ function drawCal(now){const G='#4dff8a',S=Math.min(W*.55,H*.42),cx=W/2,cy=H*.36,
   const txt=(t,y,sz,a=1)=>{ctx.globalAlpha=fl*a;ctx.font=`${sz}px 'Press Start 2P',monospace`;ctx.textAlign='center';ctx.fillStyle=G;ctx.shadowBlur=sz*.8;ctx.fillText(t,cx,y)};
   const cjk=(t,y,sz,a=1)=>{ctx.globalAlpha=fl*a;ctx.font=`${Math.round(sz*1.25)}px 'PingFang SC','Noto Sans SC','Noto Sans CJK SC','Microsoft YaHei',sans-serif`;ctx.textAlign='center';ctx.fillStyle=G;ctx.shadowBlur=sz*.8;ctx.fillText(t,cx,y)};
   const ty=Math.min(cy+S*.9+fs*3,H-fs*9);
-  if(!done&&cal&&cal.steps){const st=cal.steps;txt('TAKE THREE STEPS',ty,fs);txt('FORWARD',ty+fs*1.9,fs);cjk('向前走三步',ty+fs*4.2,fs,.85);
-    for(let i=0;i<3;i++){const x=cx+(i-1)*fs*3.2,y=ty+fs*6.6,on=i<st.n;ctx.globalAlpha=fl;ctx.lineWidth=1.5;ctx.shadowBlur=fs;ctx.beginPath();ctx.arc(x,y,fs*.9,0,7);
+  if(!done&&cal&&cal.steps){const st=cal.steps,K=st.kind,need=CAL_NEED[K],
+      L={fwd:['TAKE THREE STEPS','FORWARD','向前走三步','WALK FORWARD','KEEP WALKING...'],back:['TAKE TWO STEPS','BACKWARD','向后退两步','WALK BACKWARD','KEEP GOING...'],
+         left:['TAKE TWO STEPS','TO THE LEFT','向左走两步','STEP SIDEWAYS, LEFT','AGAIN...'],right:['TAKE TWO STEPS','TO THE RIGHT','向右走两步','STEP SIDEWAYS, RIGHT','AGAIN...']}[K];
+    txt(L[0],ty,fs);txt(L[1],ty+fs*1.9,fs);cjk(L[2],ty+fs*4.2,fs,.85);
+    txt(`${CAL_STAGES.indexOf(K)+1}/${CAL_STAGES.length}`,ty-fs*2,fs*.7,.6);
+    for(let i=0;i<need;i++){const x=cx+(i-(need-1)/2)*fs*3.2,y=ty+fs*6.6,on=i<st.n;ctx.globalAlpha=fl;ctx.lineWidth=1.5;ctx.shadowBlur=fs;ctx.beginPath();ctx.arc(x,y,fs*.9,0,7);
       if(on){ctx.fillStyle=G;ctx.fill()}else ctx.stroke()}
-    txt(st.n?'KEEP WALKING...':'WALK FORWARD',ty+fs*9,fs*.8,.8)}
+    txt(st.done?'GOOD':st.n?L[4]:L[3],ty+fs*9,fs*.8,.8)}
   else if(!done){txt('HOLD YOUR DEVICE',ty,fs);txt('UPRIGHT AND STILL',ty+fs*1.9,fs);cjk('请竖直握住手机，保持不动',ty+fs*4.2,fs,.85);
     const k=cal?Math.min(1,cal.hold/CAL_HOLD):0,bw=W*.5,bx=cx-bw/2,by=ty+fs*5.6;ctx.globalAlpha=fl;ctx.lineWidth=1.5;ctx.shadowBlur=fs;
     ctx.strokeRect(bx,by,bw,fs*1.2);ctx.fillStyle=G;ctx.fillRect(bx+3,by+3,(bw-6)*k,fs*1.2-6);
@@ -1866,7 +1889,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v159</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v160</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
