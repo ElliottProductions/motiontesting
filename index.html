@@ -267,7 +267,7 @@ function songStop(){if(songNode){try{songNode.stop()}catch(e){}songNode=null}}
 // ---------- opening music ----------
 const introMus=new Audio('intro.mp3');introMus.loop=true;
 const MUS_START=0;   // the song file is trimmed: its first second of silence is cut out
-let musLastT=0;introMus.addEventListener('timeupdate',()=>{const t=introMus.currentTime;if(t+1<musLastT){const c=document.querySelector('.crawlIn');if(c){c.style.animation='none';void c.offsetWidth;c.style.animation=''}}musLastT=t});   // song looped: start the text again with it
+let musLastT=0;introMus.addEventListener('timeupdate',()=>{const t=introMus.currentTime;if(t+1<musLastT){introRestart();const c=document.querySelector('.crawlIn');if(c){c.style.animation='none';void c.offsetWidth;c.style.animation=''}}musLastT=t});   // song looped: start the text again with it
 introMus.preload='auto';introMus.setAttribute('playsinline','');
 let musAC=null,musG=null,musOn=false,musDirect=false;
 function introMusicStart(){if(musOn)return true;musOn=true;
@@ -446,7 +446,7 @@ function leaveTitle(){if(ttl.hidden)return;ttl.hidden=true;musHeard=true;
   if(!tiltOn&&!tiltSeen&&matchMedia('(pointer:coarse)').matches)enableTilt();   // ask for the motion sensors on this first tap (iPhones show the permission pop-up here)
   introMusicStart();goText();
   storyLock=performance.now()+4000;ov.classList.add('locked');setTimeout(()=>ov.classList.remove('locked'),4000);
-  const c=ov.querySelector('.crawlIn');if(c){c.style.animation='none';void c.offsetWidth;c.style.animation=''}}   // story starts from the top
+  const c=ov.querySelector('.crawlIn');if(c){c.style.animation='none';void c.offsetWidth;c.style.animation=''}introRestart()}   // story starts from the top
 ttl.addEventListener('click',e=>{e.stopPropagation();leaveTitle()});
 addEventListener('resize',()=>setTimeout(fitTitle,60));
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fitTitle);setTimeout(fitTitle,0);setTimeout(fitTitle,800);
@@ -1017,6 +1017,43 @@ let zb=new Float32Array(W),ceilRow=new Uint32Array(H),floorRow=new Uint32Array(H
 const lightAt=d=>1-dk*(1-(.08+.62/(1+d*d*.16)));
 const tint=(c,L)=>{const r=(c&255)*L*(1-dk*.18),g=((c>>8)&255)*L*(1-dk*.08),b=((c>>16)&255)*L;return pack(r|0,g|0,b|0)};
 function rows(){for(let y=0;y<H;y++){const d=F/(Math.abs(2*(y-HZ))+1);ceilRow[y]=tint(CEIL,lightAt(d)*(1-dk*.25));floorRow[y]=tint(FLOOR,lightAt(d))}}
+// ---------- behind the story: a helicopter comes down in the desert, kicks up dust, lifts off again, and leaves someone behind ----------
+const HELI=new Image(),MAN=new Image();HELI.src='heli.png';MAN.src='man.png';
+const HELI_FW=300,HELI_FH=140,HELI_LEN=4.2,MAN_H=.55;   // helicopter about 4.2 squares long (~50 ft with the rotor); the person ~6 ft
+const IN_D=5,IN_L=-.4;   // where it lands: 5 squares (60 ft) ahead, a little left of centre
+let introT0=0,introDust=[],introLast=0;
+function introRestart(){introT0=performance.now();introDust=[];introLast=0}
+// keep the landing spot clear: no bushes between you and it, or around it
+function introClear(){const dX=Math.cos(ang),dY=Math.sin(ang);
+  sprites=sprites.filter(b=>{if(b.song)return true;const rx=b.x-px,ry=b.y-py,d=rx*dX+ry*dY,l=-rx*dY+ry*dX;
+    return!(d>0&&d<IN_D+3.5&&Math.abs(l-IN_L*d/IN_D)<2.4+d*.25)})}
+function introScene(now){
+  if(!introT0||!ttl.hidden||ov.hidden||desertDone||!HELI.complete||!HELI.naturalWidth)return;
+  const t=(now-introT0)/1000,dt=Math.min(.05,introLast?(now-introLast)/1000:0);introLast=now;
+  const T_IN=1.5,T_DOWN=15.5,T_GROUND=1.3,T_UP=4,tLand=T_IN+T_DOWN,tLift=tLand+T_GROUND;
+  // where the helicopter is: height z and sideways offset (squares), and its tilt
+  let z=null,lat=IN_L,tilt=0;
+  if(t>=T_IN&&t<tLand){const u=(t-T_IN)/T_DOWN,e=(1-u)*(1-u);z=9*e;lat=IN_L+5.5*e+Math.sin(t*.8)*.12*e;tilt=.05*e-.05*Math.max(0,1-e*8)*0}   // in from the right, slowing to a gentle touchdown
+  else if(t>=tLand&&t<tLift){z=0}
+  else if(t>=tLift&&t<tLift+T_UP){const v=(t-tLift)/T_UP;z=11*v*v+.6*v;lat=IN_L-6*v*v;tilt=-.16*Math.min(1,v*3)}   // up and away to the left, nose down
+  // rotor downwash: dust when it's within ~2.5 squares of the sand
+  const near=z!=null?Math.max(0,1-z/2.5):0;
+  if(near>0&&introDust.length<70){let n=dt*30*near*near;while(n>0){if(Math.random()<n){const a=Math.random()*Math.PI*2,r=.4+Math.random()*.9,sp=(.5+Math.random()*.9)*(.5+near*.7);
+      introDust.push({x:IN_L+Math.cos(a)*r*.9,d:IN_D+Math.sin(a)*r,z:.05+Math.random()*.15,vx:Math.cos(a)*sp,vd:Math.sin(a)*sp,vz:.05+Math.random()*.25,s:.35+Math.random()*.35,life:3+Math.random()*2.2,l0:0})}n--}}
+  for(const g of introDust){g.l0+=dt;g.x+=g.vx*dt;g.d+=g.vd*dt;g.z+=g.vz*dt;const k=Math.exp(-dt*1.1);g.vx*=k;g.vd*=k;g.vz*=Math.exp(-dt*.6);g.s+=dt*.28}
+  introDust=introDust.filter(g=>g.l0<g.life&&g.d>.8);
+  const P=(L,D,Z)=>({x:W/2*(1+L/(.66*D)),y:HZ-(Z-EYE)*F/D,k:F/D});
+  // shadow on the sand, darker as it gets close
+  if(z!=null&&z<7){const q=P(lat,IN_D,0),a=.38*Math.max(0,1-z/7);ctx.save();ctx.globalAlpha=a;ctx.fillStyle='#000';ctx.beginPath();ctx.ellipse(q.x,q.y,HELI_LEN*.42*q.k,HELI_LEN*.07*q.k,0,0,7);ctx.fill();ctx.restore()}
+  // the person, once the helicopter has been down (hidden in its dust until it clears)
+  if(t>=tLand+.6&&MAN.complete&&MAN.naturalWidth){const q=P(IN_L+.35,IN_D-.4,0),h=MAN_H*q.k,w=h*MAN.naturalWidth/MAN.naturalHeight;ctx.drawImage(MAN,q.x-w/2,q.y-h,w,h)}
+  // the helicopter (rotor animation from the GIF's 4 frames)
+  if(z!=null){const q=P(lat,IN_D,z),w=HELI_LEN*q.k,h=w*HELI_FH/HELI_FW,f=(now/50|0)%4;
+    ctx.save();ctx.translate(q.x,q.y);ctx.rotate(tilt);ctx.drawImage(HELI,f*HELI_FW,0,HELI_FW,HELI_FH,-w/2,-h*.93,w,h);ctx.restore()}
+  // dust in front, farthest first
+  if(introDust.length){introDust.sort((a,b)=>b.d-a.d);
+    for(const g of introDust){const q=P(g.x,g.d,g.z),r=g.s*q.k,fade=Math.min(1,g.l0/.4)*Math.min(1,(g.life-g.l0)/1.6);ctx.globalAlpha=.5*fade;ctx.drawImage(PUFF,q.x-r,q.y-r,2*r,2*r)}
+    ctx.globalAlpha=1}}
 function render(now){
   HZ=H/2+(tiltOn&&state=='play'?Math.max(-H*.75,Math.min(H*.75,F*Math.tan(pitch))):0);   // looking up moves the horizon down the screen
   if(shakeK>0)HZ+=Math.sin(now*.083)*Math.sin(now*.031)*shakeK*H*.012;
@@ -1094,7 +1131,7 @@ function render(now){
   drawScreens(dX,dY,pX,pY);
   if(inDesert)drawSand(dX,dY,pX,pY);
   ctx.putImageData(img,0,0);
-  if(inDesert){drawSun();drawClouds()}
+  if(inDesert){drawSun();drawClouds();if(state=='title')introScene(now)}
   if(flash>0){ctx.fillStyle=`rgba(255,230,60,${flash*.35})`;ctx.fillRect(0,0,W,H)}
   drawBadge();drawPhone();
   if(fadeK>0){ctx.fillStyle=`rgba(0,0,0,${Math.min(1,fadeK)})`;ctx.fillRect(0,0,W,H)}
@@ -1503,11 +1540,11 @@ $('edPlay').onclick=()=>{edSave();useMine=true;saveUse();const c=edCur().cells.j
 document.getElementById('openEd2').onclick=e=>{e.preventDefault();openEditor()};
 atlas.addEventListener('load',()=>{if(edOpen)edUI()});
 const OV_HOME=ov.innerHTML;floorsInfo();
-if(!desertDone)buildDesert();else build();state='title';layout();needLayout=true;
+if(!desertDone){buildDesert();introClear()}else build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v116</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v117</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
