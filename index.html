@@ -1386,7 +1386,7 @@ function drawPhone(){
       m.fillStyle='#4dff8a';const d=box;m.fillRect(d.dx==1?d.x+.84:d.dx==-1?d.x:d.x+.3,d.dy==1?d.y+.84:d.dy==-1?d.y:d.y+.3,d.dx?.16:.4,d.dy?.16:.4)}}
   m.restore();
   {const ax=ox+cs*(c*px-sn*py-ucc),ay=oy+cs*(sn*px+c*py-vcc);   // you
-   m.fillStyle='#fff';m.beginPath();m.moveTo(ax,ay-3);m.lineTo(ax+2.2,ay+2.2);m.lineTo(ax,ay+1);m.lineTo(ax-2.2,ay+2.2);m.closePath();m.fill()}
+   m.fillStyle='#4dff8a';m.beginPath();m.moveTo(ax,ay-3);m.lineTo(ax+2.2,ay+2.2);m.lineTo(ax,ay+1);m.lineTo(ax-2.2,ay+2.2);m.closePath();m.fill()}
   }
   for(const[g,f]of[[glowA,4],[glowB,2]]){const gw=Math.max(1,mw/f|0),gh=Math.max(1,mh/f|0);if(g.width!=gw||g.height!=gh){g.width=gw;g.height=gh}
     const gc=g.getContext('2d');gc.imageSmoothingEnabled=true;gc.clearRect(0,0,gw,gh);gc.drawImage(mapCv,0,0,gw,gh)}
@@ -1731,7 +1731,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v141</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v142</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
