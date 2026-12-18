@@ -304,7 +304,10 @@ let vtex=new Uint32Array(VW*VH).fill(pack(8,10,14));
 const BEZEL=pack(20,21,26);
 const vid=document.createElement('video');vid.loop=true;vid.playsInline=true;vid.setAttribute('playsinline','');vid.preload='auto';
 let wantPlay=false,ac=null,gL=null,gR=null,humG=null,hear={feet:Infinity,n:0,vol:0,L:50,R:50};
-fetch('screen.mp4').then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>{vid.src=URL.createObjectURL(b);if(wantPlay)vid.play().catch(()=>{})}).catch(()=>{vid.src='screen.mp4';if(wantPlay)vid.play().catch(()=>{})});
+// iPhones let only one media element make sound at a time: starting the screens' video would cut off the story song.
+// So the video waits until that song has finished, or until you reach the data hall (where the screens are).
+function vidPlay(force){if(!wantPlay||!vid.src)return;if(!force&&musOn&&!introMus.paused&&!desertDone)return;const p=vid.play();if(p&&p.catch)p.catch(()=>{})}
+fetch('screen.mp4').then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>{vid.src=URL.createObjectURL(b);vidPlay()}).catch(()=>{vid.src='screen.mp4';vidPlay()});
 // ---------- the desert song (played from the bush, then from the box) ----------
 // decoded straight into the sound engine (iPhones don't reliably play several audio/video elements at once)
 let songHeld=false,sgL=null,sgR=null,songFade=1,songBuf=null,songNode=null,songData=fetch('song.mp3').then(r=>r.arrayBuffer()).catch(()=>null);
@@ -328,7 +331,7 @@ function introMusicStart(){introMus.loop=true;if(musOn)return true;musOn=true;
   introMus.currentTime=MUS_START;const p=introMus.play();if(p&&p.catch)p.catch(()=>{musOn=false});return false}
 // starting the game: if the story song is still going, it plays on to its end (over calibration and the desert), then stops
 function introMusicFinish(){if(!musOn)return;introMus.loop=false}
-introMus.addEventListener('ended',()=>{if(!introMus.loop)musOn=false});
+introMus.addEventListener('ended',()=>{if(!introMus.loop){musOn=false;vidPlay()}});
 function introMusicFade(){if(!musOn)return;musOn=false;
   if(musDirect){let v=1;const iv=setInterval(()=>{v-=.05;if(v<=0||musOn){clearInterval(iv);if(!musOn)introMus.pause();introMus.volume=1}else introMus.volume=v},90);return}
   try{const t=musAC.currentTime;musG.gain.cancelScheduledValues(t);musG.gain.setValueAtTime(musG.gain.value,t);musG.gain.linearRampToValueAtTime(0,t+1.8)}catch(e){}
@@ -342,7 +345,7 @@ function startAV(){wantPlay=true;
       sgL.connect(m2,0,0);sgR.connect(m2,0,1);m2.connect(ac.destination);
       try{songLP=ac.createBiquadFilter();songLP.type='lowpass';songLP.frequency.value=18000;songLP.Q.value=.5;songLP.connect(sgL);songLP.connect(sgR)}catch(e){songLP=null}}catch(e){sgL=sgR=null}}
     if(ac.state=='suspended')ac.resume()}catch(e){gL=gR=null}
-  if(vid.src){const p=vid.play();if(p&&p.catch)p.catch(()=>{})}
+  vidPlay();
   if(inDesert&&!desertDone)songStart()}
 // Server-room hum: soft fan noise (different in each ear) + low electrical tones, at one steady level everywhere.
 const HUM=1.44;   // background hum level (4.5x the original .32)
@@ -1043,7 +1046,7 @@ function boxStep(dt){sandStep(dt);
     if(box.t>=BOX_RIDE){box.ph='still';box.t=0;shakeK=0}}
   else if(box.ph=='still'){fadeK=1;if(box.t>=.7){arriveHall()}}   // the rumbling stops in the dark... then you're somewhere else
   else if(box.ph=='arrive'){fadeK=Math.max(0,1-box.t/.6);if(box.t>=1.4){box.ph='opening';box.t=0;sfxDing();setTimeout(sfxDoors,350)}}}
-function arriveHall(){desertDone=true;grains=[];if(!songHeld)songStop();songFade=1;songAt=null;
+function arriveHall(){desertDone=true;vidPlay(true);grains=[];if(!songHeld)songStop();songFade=1;songAt=null;
   build();   // floor 1 of the data hall
   // you're standing in the same kind of box on the start square, doors toward the way you're facing
   const dx=Math.round(Math.cos(ang)),dy=Math.round(Math.sin(ang));
@@ -1863,7 +1866,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v156</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v157</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
