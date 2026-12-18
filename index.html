@@ -907,14 +907,15 @@ function bobFold(c,T,cP,cY){const n=c.length,r=bobRs(c,n);
   bobRec.prof=bobRec.prof?bobRec.prof.map((v,i)=>v+(sh[i]-v)*w):sh;bobRec.period+=(T-bobRec.period)*w;bobRec.amp+=(Math.min(.1,amp)-bobRec.amp)*w;bobRec.n++;
   if(bobRec.n%4==0)try{localStorage.setItem(BOB_KEY,JSON.stringify(bobRec))}catch(e){}}
 // how far up the hand is right now, 0..1 (times its height): the recorded step while you use the stick, otherwise the old even bob
+const BOB_CLONE=false;   // replaying your recorded walk on the stick: off (it looked jerky with the phone held still); the stick uses the plain even bob
 let bobStick=0;
-function bobU(){if(bobStick>.02&&bobRec.prof&&bobRec.n>=3){const f=bobPh*BOB_N,i=f|0,k=f-i,p=bobRec.prof,v=p[i%BOB_N]*(1-k)+p[(i+1)%BOB_N]*k;
+function bobU(){if(BOB_CLONE&&bobStick>.02&&bobRec.prof&&bobRec.n>=3){const f=bobPh*BOB_N,i=f|0,k=f-i,p=bobRec.prof,v=p[i%BOB_N]*(1-k)+p[(i+1)%BOB_N]*k;
     return(v*.5+.5)*Math.min(1,bobStick)*Math.max(.5,Math.min(2,bobRec.amp/.025))}
   return Math.abs(Math.sin(walk))}
 // the view's wobble right now while you use the stick (radians): [tip up/down, twist]
-function bobView(){if(!(bobStick>.02&&bobRec.profP&&bobRec.n>=3))return[0,0];const f=bobPh*BOB_N,i=f|0,k=f-i,s=Math.min(1,bobStick),
+function bobView(){if(!(BOB_CLONE&&bobStick>.02&&bobRec.profP&&bobRec.n>=3))return[0,0];const f=bobPh*BOB_N,i=f|0,k=f-i,s=Math.min(1,bobStick),
   at=(p,f)=>{const i=f|0,k=f-i;return p[i%BOB_N]*(1-k)+p[(i+1)%BOB_N]*k};return[at(bobRec.profP,f)*s,bobRec.profY?at(bobRec.profY,bobSw*BOB_N)*s:0]}
-function bobSway(){return bobStick>.02&&bobRec.prof&&bobRec.n>=3?Math.sin(bobSw*Math.PI*2)*Math.min(1,bobStick):Math.sin(walk*.5)}
+function bobSway(){return BOB_CLONE&&bobStick>.02&&bobRec.prof&&bobRec.n>=3?Math.sin(bobSw*Math.PI*2)*Math.min(1,bobStick):Math.sin(walk*.5)}
 const ACCEL_T=2,STOP_T=.15,MOM_T=.1,STICK_SPEED=20/12;   // stick / arrow keys: top speed 20 ft/s, reached over 2 s
 let velF=0,velS=0;
 const ramp=(v,t,dt)=>{const speeding=t!=0&&Math.sign(t)==Math.sign(v||t)&&Math.abs(t)>Math.abs(v),step=dt/(speeding?ACCEL_T:STOP_T);return v<t?Math.min(t,v+step):Math.max(t,v-step)};
@@ -1699,7 +1700,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v134</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v135</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
