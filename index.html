@@ -1432,6 +1432,8 @@ function drawPhone(){
     // inner size of the (slightly tilted) glass: the narrower of its opposite edges
     const iw=Math.min(Math.hypot(qs[1][0]-qs[0][0],qs[1][1]-qs[0][1]),Math.hypot(qs[2][0]-qs[3][0],qs[2][1]-qs[3][1])),ih=Math.min(Math.hypot(qs[3][0]-qs[0][0],qs[3][1]-qs[0][1]),Math.hypot(qs[2][0]-qs[1][0],qs[2][1]-qs[1][1]));
     S0=Math.max(1,W/iw,H/ih)*1.12;gs=S0+(1-S0)*ce;const cx=W/2+(gcx-W/2)*ce,cy=H/2+(gcy-H/2)*ce;gx=cx-gcx*gs;gy=cy-gcy*gs}
+  // zooming in (phone pushed away): the hand and device are close to you, so they grow with the zoom, spreading out from the middle of the view
+  {const z=Math.max(1,zoomK);if(z>1){gx=(gx-W/2)*z+W/2;gy=(gy-H/2)*z+H/2;gs*=z}}
   ctx.save();ctx.setTransform(gs,0,0,gs,gx,gy);ctx.drawImage(devCv,X,Y);
   if(calTrans){const t=(now-calTrans.t0)/1000;if(t>=CT_SHRINK+CT_FADE)calTrans=null;
     else{ctx.globalAlpha=t<CT_SHRINK?1:1-(t-CT_SHRINK)/CT_FADE;quadPathOn(ctx,qs,DEV.r*k);ctx.clip();ctx.fillStyle='#020604';ctx.fillRect(X,Y,dw,dh);
@@ -1752,7 +1754,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v149</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v150</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
