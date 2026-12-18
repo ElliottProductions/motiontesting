@@ -1177,7 +1177,7 @@ function introScene(now){
     for(const g of introDust){const q=P(g.x,g.d,g.z),r=g.s*q.k,fade=Math.min(1,g.l0/.4)*Math.min(1,(g.life-g.l0)/1.6);ctx.globalAlpha=.5*fade;ctx.drawImage(PUFF,q.x-r,q.y-r,2*r,2*r)}
     ctx.globalAlpha=1}}
 // ---------- ceiling lights: white strip panels painted flat on the ceiling (one per lamp square, running along its corridor) ----------
-const PANEL=pack(245,248,255),PANEL_L=.501,PANEL_W=.045;   // each panel runs the full square (12 ft), so lights in a row join into one line; ~1.1 ft wide (half-sizes in squares)
+const PANEL_SH=10,PANEL=pack(245,248,255),PANEL_L=.501,PANEL_W=.045;   // each panel runs the full square (12 ft), so lights in a row join into one line; ~1.1 ft wide (half-sizes in squares)
 // Each light is drawn as arms from the middle of its square out to the edges (E=1 W=2 N=4 S=8). A light runs the way it was set
 // in the editor (v 0: east-west, 1: north-south; lights with no setting run along their corridor). Where lines from both
 // directions meet in a square, that square shows just the arms that connect: a corner, a T or a cross.
@@ -1205,11 +1205,16 @@ function lampLevel(i,t){const s=t/45|0,f=t/45-s,j=lampHash(i,s)*(1-f)+lampHash(i
   let k=.5*(.78+.3*j);const d=lampHash(i+7919,t/110|0);if(d<.07)k*=.25+lampHash(i,t/30|0)*.3;else if(d<.1)k*=.6;   // brief dips and stutters
   return k}
 function ceilPanels(dX,dY,pX,pY){const G=lampGridFor();if(!G||HZ<=0)return;const top=(1-EYE)*F,tn=performance.now(),cols=new Map();
-  const colAt=i=>{i=lampComp.get(i)||i;let c=cols.get(i);if(c===undefined){const k=lampLevel(i,tn);c=pack(245*k|0,248*k|0,255*k|0);cols.set(i,c)}return c};
+  // across its width each light fades from its glow in the middle to dark grey at the edges, like a tube behind frosted glass
+  const colAt=(i,a)=>{i=lampComp.get(i)||i;let pal=cols.get(i);if(pal===undefined){const k=lampLevel(i,tn);pal=[];
+      for(let j=0;j<PANEL_SH;j++){const e=(j+.5)/PANEL_SH,t=Math.cos(e*Math.PI/2)**1.6;   // 1 in the middle, 0 at the edge
+        pal.push(pack(40+(245*k-40)*t|0,42+(248*k-42)*t|0,48+(255*k-48)*t|0))}cols.set(i,pal)}
+    return pal[Math.min(PANEL_SH-1,a/PANEL_W*PANEL_SH|0)]};
   for(let x=0;x<W;x++){const cam=2*x/W-1,rx=dX+pX*cam,ry=dY+pY*cam,zw=zb[x],yEnd=Math.min(Math.ceil(HZ),zw<1e8?Math.ceil(HZ-top/zw):Math.ceil(HZ));
     for(let y=0;y<yEnd;y++){const rd=top/(HZ-y);if(rd>=zw)break;const wx=px+rx*rd,wy=py+ry*rd,cx=wx|0,cy=wy|0;
       if(cx<0||cy<0||cx>=N||cy>=N)continue;const g=G[cy*N+cx];if(!g)continue;const fx=wx-cx-.5,fy=wy-cy-.5,ax=Math.abs(fx),ay=Math.abs(fy);
-      if((ay<PANEL_W&&(ax<PANEL_W||(fx>0?g&ARM_E:g&ARM_W)))||(ax<PANEL_W&&(fy<0?g&ARM_N:g&ARM_S)))buf[y*W+x]=colAt(cy*N+cx)}}}
+      const inH=ay<PANEL_W&&(ax<PANEL_W||(fx>0?g&ARM_E:g&ARM_W)),inV=ax<PANEL_W&&(ay<PANEL_W||(fy<0?g&ARM_N:g&ARM_S));
+      if(inH||inV)buf[y*W+x]=colAt(cy*N+cx,inH&&inV?Math.min(ax,ay):inH?ay:ax)}}}
 function render(now){
   const bv=state=='play'?bobView():[0,0];   // with the stick: your recorded step's tip and twist
   HZ=H/2+(state=='play'?Math.max(-H*.75,Math.min(H*.75,F*Math.tan((tiltOn?pitch:0)+bv[0]))):0);   // looking up moves the horizon down the screen
@@ -1731,7 +1736,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v143</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v144</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
