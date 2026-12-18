@@ -66,7 +66,7 @@ kbd{font:12px/1 monospace;background:#22252e;border:1px solid #3a3e4a;border-bot
 .pad .sm[aria-pressed=true]{background:var(--frame);box-shadow:inset 0 0 0 2px var(--accent)}
 .tilt{display:none;text-align:center;color:#a9acb8;font-size:14px;margin:10px 0 0}
 @media (pointer:coarse){.pad,.tilt{display:grid}}
-/* movement stick: press = lean forward and walk, swipe down = lean back and walk backward */
+/* movement stick: press = walk forward; swipe down = walk backward; swipe left/right = step sideways */
 .stick{position:relative;width:72px;height:72px;border-radius:50%;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer;
   background:radial-gradient(circle,#0b0d12 0 54%,#1b1f28 55% 69%,#2d3341 70% 100%);box-shadow:inset 0 3px 7px rgba(0,0,0,.75),0 2px 0 rgba(255,255,255,.07)}
 .stick::before,.stick::after{content:'';position:absolute;left:50%;margin-left:-5px;border:5px solid transparent;opacity:.5}
@@ -77,6 +77,10 @@ kbd{font:12px/1 monospace;background:#22252e;border:1px solid #3a3e4a;border-bot
 .knob::after{content:'';position:absolute;inset:24%;border-radius:50%;background:repeating-radial-gradient(circle,#262a35 0 1.5px,#3b404f 1.5px 3px);opacity:.85}
 .stick.fwd .knob{transform:perspective(120px) translateY(-26%) rotateX(28deg) scale(.95);box-shadow:0 12px 9px rgba(0,0,0,.6),inset 0 -2px 4px rgba(0,0,0,.5),inset 0 3px 4px rgba(255,255,255,.22)}
 .stick.back .knob{transform:perspective(120px) translateY(26%) rotateX(-28deg) scale(.95);box-shadow:0 -1px 5px rgba(0,0,0,.6),inset 0 -4px 6px rgba(0,0,0,.6),inset 0 1px 2px rgba(255,255,255,.15)}
+.stick.right .knob{transform:perspective(120px) translateX(26%) rotateY(28deg) scale(.95);box-shadow:-10px 4px 8px rgba(0,0,0,.6),inset 0 -2px 4px rgba(0,0,0,.5),inset 0 3px 4px rgba(255,255,255,.22)}
+.stick.left .knob{transform:perspective(120px) translateX(-26%) rotateY(-28deg) scale(.95);box-shadow:10px 4px 8px rgba(0,0,0,.6),inset 0 -2px 4px rgba(0,0,0,.5),inset 0 3px 4px rgba(255,255,255,.22)}
+.stick i{position:absolute;top:50%;margin-top:-5px;border:5px solid transparent;opacity:.5;pointer-events:none}
+.stick i.al{left:3px;border-right:6px solid #cfd6e6}.stick i.ar{right:3px;border-left:6px solid #cfd6e6}
 .pad .stick{width:64px;height:64px;justify-self:center}
 .vpad{display:none;position:absolute;left:10px;bottom:10px;gap:6px;z-index:2;grid-template-columns:46px 46px}
 .vpad button{width:46px;height:40px;border:0;border-radius:9px;background:rgba(20,24,34,.72);color:#fff;font-size:17px;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -96,7 +100,7 @@ kbd{font:12px/1 monospace;background:#22252e;border:1px solid #3a3e4a;border-bot
   <div class="screen">
     <div class="view">
       <canvas id="c" width="640" height="320"></canvas>
-      <div class="vpad" id="vpad"><div class="stick" role="button" aria-label="Move: press to walk forward, swipe down to walk back"><div class="knob"></div></div></div>
+      <div class="vpad" id="vpad"><div class="stick" role="button" aria-label="Move: press to walk forward; swipe down to walk back, left or right to step sideways"><i class="al"></i><i class="ar"></i><div class="knob"></div></div></div>
       <div class="ttl" id="ttl"><div class="ttlName">Είδωλα</div><div class="ttlGo">TAP TO START</div></div>
       <div class="ov" id="ov"><b>Είδωλα</b><div class="crawl"><div class="crawlIn"><p>The year is 20XX.</p><p>Self-replicating memetic pathogens copy themselves onto remote subterranean servers faster than they can be traced.</p><p>You belong to Disposal Unit 003, tracking the source of the most recent cognito-hazard event.</p><p>The sand is interfering with your equipment, but in the distance you hear a retro-pop song.</p><p>These underground servers are autonomous, and haven&#x27;t been staffed by humans for over a decade...</p></div></div><div class="go" style="color:var(--accent)">Loading wall textures…</div><div class="ovbtns"><button id="openEd" type="button">Floor editor</button><button id="openDbg" type="button">Motion test</button></div><div id="floorsInfo"></div></div>
     </div>
@@ -110,7 +114,7 @@ kbd{font:12px/1 monospace;background:#22252e;border:1px solid #3a3e4a;border-bot
   </div>
   <p class="help"><kbd>↑</kbd> <kbd>↓</kbd> move · <kbd>←</kbd> <kbd>→</kbd> turn · <kbd>,</kbd> <kbd>.</kbd> or <kbd>A</kbd> <kbd>D</kbd> strafe · <kbd>Shift</kbd> run · <kbd>M</kbd> phone map · <kbd>X</kbd> lights · <button class="linkbtn" id="openEd2" type="button">Design your own floors</button></p>
   <div class="pad" id="pad">
-    <span></span><div class="stick" role="button" aria-label="Move: press to walk forward, swipe down to walk back"><div class="knob"></div></div><span></span>
+    <span></span><div class="stick" role="button" aria-label="Move: press to walk forward; swipe down to walk back, left or right to step sideways"><i class="al"></i><i class="ar"></i><div class="knob"></div></div><span></span>
     <button data-k="a" aria-label="Step left">⇠</button><span></span><button data-k="d" aria-label="Step right">⇢</button>
   </div>
   <p class="tilt" id="tiltMsg">Turn yourself and the phone to look around: 90° in real life is 90° in the game.</p>
@@ -631,7 +635,6 @@ function onMotionCore(e){
   {const el=fr?Math.asin(Math.max(-1,Math.min(1,-fr.R[2][2]))):null;
    if(el!=null&&tiltEl!=null)tiltRate+=(Math.min(10,Math.abs(el-tiltEl)/Math.max(.004,dt))-tiltRate)*(1-Math.exp(-dt/.04));tiltEl=el;
    if(tiltRate>TILT_RATE){tilting=true;tiltEndT=0}else if(tilting){if(tiltRate<TILT_RATE*.5){tiltEndT+=dt;if(tiltEndT>=.1){tilting=false;tiltHold=now+250}}else tiltEndT=0}}
-  strafeStep(latA,now,dt,fr);
   if(!walkOn&&(tilting||now<tiltHold||strafeOn)){
     const undo=g=>{if(g&&g.base!=null&&g.t<.6){moveDue-=moveDone+moveDue-g.base;coastV=0;portalV=0;return true}return false};
     if(push&&!walkMode&&undo(push))push=null;if(pull&&undo(pull))pull=null;
@@ -705,37 +708,6 @@ function onMotionCore(e){
   else{pull=g;coastV=0;   // pulling toward you moves you back, but only if the phone was held still just before: the slowing at the end of
     // a push or a step, stopping after walking, and the arc of turning all come straight out of movement, never from rest
     g.move=now-stillAt<REST_GAP&&stillAt>lastEnd;if(g.move){portalV=v*BACK_PULL_GAIN;moveDue+=v*PORTAL_GAIN*BACK_PULL_GAIN*dt}}}
-// ---- strafing: moving the phone straight left or right ----
-// A quick sideways shift from standing slides you that way (scaled like a push). Sideways shift plus footsteps = strafing, which
-// carries on while you keep stepping and stops when the steps stop. Ignored while you turn, roll the phone, or walk forward/back
-// (turning swings the phone sideways in an arc, rolling swings it too, and walking sways the body left and right every step).
-const SIDE_MIN=.6,STRAFE_K=.75;   // a sideways speed-up of 0.6 m/s² starts one; strafing goes at 75% of your forward pace
-function strafeStep(la,now,dt,fr){
-  latS+=(la-latS)*(1-Math.exp(-dt/.08));
-  {const re=fr?Math.asin(Math.max(-1,Math.min(1,fr.R[2][0]))):null;   // how far the phone is rolled to one side
-   if(re!=null&&rollEl!=null)rollRate+=(Math.min(10,Math.abs(re-rollEl)/Math.max(.004,dt))-rollRate)*(1-Math.exp(-dt/.04));rollEl=re;
-   if(rollRate>TILT_RATE){rolling=true}else if(rolling&&rollRate<TILT_RATE*.5){rolling=false;rollHold=now+250}}
-  const stepping=eV>Math.max(.3,eVwalk*.45)&&lullT<.1,blocked=turning||tilting||rolling||now<rollHold||now<tiltHold;
-  const undo=()=>{if(side&&side.t<.6)moveDueS-=moveDoneS+moveDueS-side.base;side=null};
-  if(walkOn){if(side)undo();if(strafeOn){strafeOn=false;sideRest=now+400}return}   // walking forward or back: no strafing
-  if(strafeOn){
-    if(!stepping){strafeOn=false;sideEnd=now;sideRest=now+400;return}
-    strafeV+=(strafeBase-strafeV)*(1-Math.exp(-dt/.25));moveDueS+=strafeDir*strafeV*PORTAL_GAIN*dt;return}
-  if(side){
-    if(blocked){undo();sideRest=now+250;return}
-    side.v+=la*dt;side.t+=dt;side.peak=Math.max(side.peak,Math.abs(side.v));
-    if(side.v*side.dir>0)moveDueS+=side.v*PORTAL_GAIN*dt;
-    // footsteps going sideways: strafing
-    if(stepping&&walkT>=.3&&side.t>=.35&&side.v*side.dir>.12&&latS*side.dir>.05){strafeOn=true;strafeDir=side.dir;strafeV=Math.abs(side.v);strafeBase=Math.max(strafeV,cruiseV*STRAFE_K);side=null;return}
-    if(side.v*side.dir<=side.peak*.12||side.t>1.2||(side.t>.3&&stillF>=STOP_STILL)){side=null;sideEnd=now;sideRest=now+300}   // over: its own slowing-down is ignored for a moment
-    return}
-  if(blocked||now<sideRest){sideEase=0;return}
-  // start: clearly sideways (well more than forward/back), from the phone having been held still just before:
-  // a sharp shift, or a gentle sideways speed-up kept up for a fifth of a second (how a sideways step usually begins)
-  const clear=Math.abs(latS)>1.5*Math.abs(aS)&&stillAt>sideEnd&&!push&&!pull;
-  if(clear&&Math.abs(latS)>.3&&(sideEase===0||Math.sign(latS)==Math.sign(sideEase))){sideEase+=Math.sign(latS)*dt;sideEaseV+=la*dt}else{sideEase=0;sideEaseV=0}
-  if(clear&&Math.abs(latS)>SIDE_MIN&&now-stillAt<REST_GAP){side={v:latS*.12,t:0,dir:Math.sign(latS),peak:Math.abs(latS*.12),base:moveDoneS+moveDueS};sideEase=0;sideEaseV=0}
-  else if(clear&&Math.abs(sideEase)>=.2&&now-stillAt<REST_GAP+400){side={v:sideEaseV,t:Math.abs(sideEase),dir:Math.sign(sideEase),peak:Math.abs(sideEaseV),base:moveDoneS+moveDueS};sideEase=0;sideEaseV=0}}
 // ---- sensor readout: tap the bottom-left corner 3 times quickly to show/hide (for checking other phones) ----
 const sensBox=document.createElement('div');sensBox.style.cssText='position:fixed;left:6px;bottom:18px;z-index:100;background:rgba(0,0,0,.8);color:#8fe;font:11px/1.35 monospace;padding:6px 8px;border:1px solid #2a6;border-radius:4px;white-space:pre;pointer-events:none;display:none';
 document.body.appendChild(sensBox);
@@ -786,15 +758,16 @@ view.addEventListener('pointermove',e=>{
   if(dragX!=null){dragDX+=(e.clientX-dragX)*(W/view.clientWidth);dragX=e.clientX}});
 for(const ev of['pointerup','pointercancel'])view.addEventListener(ev,()=>{dragX=null;mapDrag=null});
 for(const b of document.querySelectorAll('#vpad button'))b.addEventListener('pointerdown',e=>e.stopPropagation());
-// movement stick: pressing walks forward; a swipe down switches to walking backward, a swipe up switches back; letting go stops
+// movement stick: pressing walks forward; swipe down to walk backward, left or right to step sideways, up for forward again; letting go stops
 for(const st of document.querySelectorAll('.stick')){
-  let id=null,mode=0,ext=0;
-  const set=m=>{mode=m;keys.ArrowUp=m==1;keys.ArrowDown=m==-1;st.classList.toggle('fwd',m==1);st.classList.toggle('back',m==-1)};
+  // mode: 1 forward, -1 back, 2 step right, -2 step left. Each swipe of ~14 px picks the way it went (up, down, left, right).
+  let id=null,mode=0;
+  const set=m=>{mode=m;keys.ArrowUp=m==1;keys.ArrowDown=m==-1;keys.StickR=m==2;keys.StickL=m==-2;
+    st.classList.toggle('fwd',m==1);st.classList.toggle('back',m==-1);st.classList.toggle('right',m==2);st.classList.toggle('left',m==-2)};
   st.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();if(state!='play')start();
-    id={y:e.clientY};ext=0;try{st.setPointerCapture(e.pointerId)}catch(_){}set(1)});
-  st.addEventListener('pointermove',e=>{if(!id)return;const dy=e.clientY-id.y;
-    if(mode==1){ext=Math.min(ext,dy);if(dy>ext+14){set(-1);ext=dy}}      // swiped down
-    else{ext=Math.max(ext,dy);if(dy<ext-14){set(1);ext=dy}}});           // swiped up
+    id={x:e.clientX,y:e.clientY};try{st.setPointerCapture(e.pointerId)}catch(_){}set(1)});
+  st.addEventListener('pointermove',e=>{if(!id)return;const dx=e.clientX-id.x,dy=e.clientY-id.y;if(Math.hypot(dx,dy)<14)return;
+    const m=Math.abs(dx)>Math.abs(dy)?(dx>0?2:-2):(dy>0?-1:1);if(m!==mode)set(m);id={x:e.clientX,y:e.clientY}});   // swiped: go that way
   for(const ev of['pointerup','pointercancel','lostpointercapture'])st.addEventListener(ev,()=>{if(!id)return;id=null;set(0)})}
 // Portrait phones: tall view. Horizontal field of view stays the same; the extra height shows more ceiling and floor.
 function setRes(w,h,f){if(w==W&&h==H&&f==F)return;dstat.resizes++;W=w;H=h;F=f;cv.width=W;cv.height=H;img=ctx.createImageData(W,H);buf=new Uint32Array(img.data.buffer);
@@ -1036,7 +1009,7 @@ function update(dt){
     const ta=Math.atan2(sc[1]-py,sc[0]-px),d=Math.atan2(Math.sin(ta-ang),Math.cos(ta-ang));ang+=d*kk}
   const dx=Math.cos(ang),dy=Math.sin(ang);
   let f=(keys.ArrowUp||keys.w||keys.W?1:0)-(keys.ArrowDown||keys.s||keys.S?1:0);
-  let s=(keys['.']||keys.d||keys.D?1:0)-(keys[',']||keys.a||keys.A?1:0);
+  let s=(keys['.']||keys.d||keys.D||keys.StickR?1:0)-(keys[',']||keys.a||keys.A||keys.StickL?1:0);
   if(f){const kk=Math.exp(-dt*12);mapOX*=kk;mapOY*=kk;if(Math.abs(mapOX)+Math.abs(mapOY)<.15)mapOX=mapOY=0}   // walking forward/back recentres the map
   if(moveDue!=0){if(busy)moveDue=0;else{moveDone+=moveDue;momX+=dx*moveDue;momY+=dy*moveDue;moveDue=0}}
   if(moveDueS!=0){if(busy)moveDueS=0;else{moveDoneS+=moveDueS;momX+=-dy*moveDueS;momY+=dx*moveDueS;moveDueS=0}}   // sideways: to your right is +   // phone movement owed since the last redraw, in the direction you were facing
@@ -1604,7 +1577,7 @@ function drawDbg(){if(dbgEl.hidden)return;
   else if(v<0){const k=Math.min(1,-v/.6);g.fillStyle='#29f';g.fillRect(mx+2,mid,mW-4,(my+mh-2-mid)*k)}
   g.strokeStyle='#888';g.beginPath();g.moveTo(mx,mid);g.lineTo(mx+mW,mid);g.stroke();
   const last=DLOG[DLOG.length-1]||[];g.fillStyle='#cfe';
-  const lines=[`speed`,`${v.toFixed(2)}`,'',`moved`,`${dbgDist.toFixed(1)} ft`,`side ${dbgSide>=0?'R':'L'} ${Math.abs(dbgSide).toFixed(1)} ft`,'',`walking`,walkT>.4?'YES':'no','',`state`,['—','push','pull','settle','TURN','pull×','WALK','BACK','TILT','side','STRAFE'][last[7]||0],'',`pace`,cruiseV.toFixed(2),`offset`,fBias.toFixed(2),'',`${sens.rM.toFixed(0)} Hz`,calDone?'scanned':'not scanned',stepsCal?'steps:':'no steps',stepsCal?`b${stepsCal.bounce.toFixed(2)} p${stepsCal.pace.toFixed(2)}`:''];
+  const lines=[`speed`,`${v.toFixed(2)}`,'',`moved`,`${dbgDist.toFixed(1)} ft`,'',`walking`,walkT>.4?'YES':'no','',`state`,['—','push','pull','settle','TURN','pull×','WALK','BACK','TILT','side','STRAFE'][last[7]||0],'',`pace`,cruiseV.toFixed(2),`offset`,fBias.toFixed(2),'',`${sens.rM.toFixed(0)} Hz`,calDone?'scanned':'not scanned',stepsCal?'steps:':'no steps',stepsCal?`b${stepsCal.bounce.toFixed(2)} p${stepsCal.pace.toFixed(2)}`:''];
   lines.forEach((t,i)=>g.fillText(t,mx,my+mh+14+i*12))}
 
 const edEl=document.getElementById('ed'),edCv=document.getElementById('edCv'),eg=edCv.getContext('2d'),edWrap=document.getElementById('edWrap');
@@ -1770,7 +1743,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v145</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v146</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
