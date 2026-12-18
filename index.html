@@ -705,7 +705,7 @@ async function enableTilt(){
 tiltBtn.addEventListener('click',()=>{if(tiltOn)setTilt(false,'Phone look is off. Drag across the view to turn.');else enableTilt()});
 const view=cv.parentElement;view.style.touchAction='none';
 // phone-screen hit test: canvas point -> phone-local point (uses the transform the phone was last drawn with)
-let phoneM=null,phoneScr=null,mapDrag=null,lastTap=0,devAt=null,mapFit={ok:false},mapDT=.016,bigOn=false,bigK=0;
+let devQ=null,phoneM=null,phoneScr=null,mapDrag=null,lastTap=0,devAt=null,mapFit={ok:false},mapDT=.016,bigOn=false,bigK=0;
 function phoneLocal(e){if(!phoneM||phoneK<.9)return null;const r=cv.getBoundingClientRect();
   const p=phoneM.inverse().transformPoint(new DOMPoint((e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height));
   const q=phoneScr;return p.x>=q.x&&p.x<=q.x+q.w&&p.y>=q.y&&p.y<=q.y+q.h?p:null}
@@ -790,7 +790,17 @@ function calStepsSample(v3,now){const st=cal.steps;if(!lastOri||st.done)return;
 function calStep(dt){cal.t+=dt;headDelta=0;const now=performance.now();
   if(cal.doneT<0&&cal.t>1.2&&!tiltOn){calDone=true;cal.doneT=now-1000}   // motion blocked or missing: nothing to measure
   if(cal.steps&&cal.doneT<0&&now-cal.steps.t0>12000){cal.steps.done=true;cal.steps.skipped=true;cal.doneT=now}   // no steps: keep the defaults
-  if(cal.doneT>=0&&now-cal.doneT>=1000){cal=null;if(calNext=='dbg'){calNext=null;state='dbg';dbgEl.hidden=false;return}state='play';t0=performance.now()}}
+  if(cal.doneT>=0&&now-cal.doneT>=1000){cal=null;if(calNext=='dbg'){calNext=null;state='dbg';dbgEl.hidden=false;return}calTransStart(now);state='play';t0=performance.now()}}
+// ---------- scan screen -> game: its last picture shrinks onto the handheld device's screen, then fades into the map ----------
+const CT_SHRINK=1.1,CT_FADE=.5;let calTrans=null;
+function calTransStart(now){try{const c=document.createElement('canvas');c.width=cv.width;c.height=cv.height;c.getContext('2d').drawImage(cv,0,0);   // the scan screen's last frame
+  calTrans={img:c,t0:now};if(showMap)phoneK=1}catch(e){calTrans=null}}   // the device is already up, so the picture has somewhere to land
+function drawCalTrans(now){if(!calTrans||!devQ)return;const t=(now-calTrans.t0)/1000;if(t>=CT_SHRINK+CT_FADE){calTrans=null;return}
+  const u=Math.min(1,t/CT_SHRINK),e=u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2,full=[[0,0],[W,0],[W,H],[0,H]];   // ease in and out
+  const Q=full.map((p,i)=>[p[0]+(devQ[i][0]-p[0])*e,p[1]+(devQ[i][1]-p[1])*e]);
+  ctx.save();ctx.globalAlpha=t<CT_SHRINK?1:1-(t-CT_SHRINK)/CT_FADE;ctx.imageSmoothingEnabled=true;
+  if(e>.97){quadPathOn(ctx,Q,DEV.r*(devAt?devAt.k:1));ctx.clip()}   // landing: keep it inside the rounded glass
+  warpQuad(calTrans.img,calTrans.img.width,calTrans.img.height,Q,6,ctx);ctx.restore()}
 function drawCal(now){const G='#4dff8a',S=Math.min(W*.55,H*.42),cx=W/2,cy=H*.36,fl=.92+.08*Math.sin(now*.031)*Math.sin(now*.017);
   ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.fillStyle='#020604';ctx.fillRect(0,0,W,H);
   const P=(x,y)=>[cx+x*S,cy+y*S];
@@ -1226,7 +1236,7 @@ function render(now){
   if(inDesert){drawSun();drawClouds();if(state=='title')introScene(now)}
   if(flash>0){ctx.fillStyle=`rgba(255,230,60,${flash*.35})`;ctx.fillRect(0,0,W,H)}
   if(hurt>0){ctx.fillStyle=`rgba(230,20,20,${hurt*.55})`;ctx.fillRect(0,0,W,H)}   // a robot bumped into you
-  drawBadge();drawPhone();
+  drawBadge();drawPhone();drawCalTrans(performance.now());
   if(fadeK>0){ctx.fillStyle=`rgba(0,0,0,${Math.min(1,fadeK)})`;ctx.fillRect(0,0,W,H)}
   if(toast>0){ctx.globalAlpha=Math.min(1,toast*2);ctx.font='bold 18px monospace';ctx.textAlign='center';const tm=toastMsg||(darkOn?'LIGHTS LOW':'LIGHTS ON');ctx.fillStyle='#000';ctx.fillText(tm,W/2+2,30);ctx.fillStyle=toastMsg?'#ebd72d':darkOn?'#9fb3ff':'#ebd72d';ctx.fillText(tm,W/2,28);ctx.globalAlpha=1;ctx.textAlign='start'}}
 // ---------- forearm + hand holding a phone; the phone screen shows a heading-up map ----------
@@ -1329,7 +1339,7 @@ function drawPhone(){
   d.drawImage(deviceArt(),0,0,dw,dh);
   const Q=DEV.q.map(p=>[p[0]*k,p[1]*k]);
   d.save();try{quadPathOn(d,Q,DEV.r*k);d.clip();d.imageSmoothingEnabled=true;warpQuad(compCv,mw,mh,Q,4,d)}finally{d.restore()}
-  ctx.drawImage(devCv,X,Y)}
+  ctx.drawImage(devCv,X,Y);devQ=Q.map(p=>[p[0]+X,p[1]+Y])}
 // sand interference on the device screen in the desert: grainy snow, rolling bars and the odd tear and dropout
 const STAT=[];for(let i=0;i<6;i++){const c=document.createElement('canvas');c.width=96;c.height=160;const g=c.getContext('2d'),id=g.createImageData(96,160),u=new Uint32Array(id.data.buffer);
   for(let j=0;j<u.length;j++){const v=Math.random()*255|0,a=Math.random()<.55?(Math.random()*200|0):0;u[j]=(a<<24)|(v<<16)|(v<<8)|v}g.putImageData(id,0,0);STAT.push(c)}
@@ -1642,7 +1652,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v129</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v130</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
