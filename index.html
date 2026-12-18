@@ -56,6 +56,7 @@ h1{font:400 clamp(16px,3vw,24px)/1.2 "Press Start 2P",monospace;margin:4px 0 14p
 .cell{background:var(--bar2);box-shadow:inset 2px 2px 0 #08164a,inset -2px -2px 0 #3456c8;padding:6px 4px;text-align:center;font-family:"Press Start 2P",monospace}
 .cell small{display:block;font-size:clamp(7px,1.1vw,9px);color:#9fb3ff;margin-bottom:6px}
 .cell span{font-size:clamp(11px,2.2vw,20px);color:#fff;white-space:nowrap}
+.hp{display:flex!important;justify-content:center;align-items:flex-end;gap:2px;height:1.25em}.hp i{display:block;width:clamp(3px,.9vw,7px);height:100%;background:#ff2a2a;box-shadow:0 0 4px #ff2a2a}.hp i.off{background:#3a1420;box-shadow:none}
 .help{margin:14px 0 0;color:#a9acb8;font-size:14px}
 kbd{font:12px/1 monospace;background:#22252e;border:1px solid #3a3e4a;border-bottom-width:3px;border-radius:4px;padding:3px 6px;color:#fff}
 .pad{display:none;grid-template-columns:repeat(3,64px);gap:8px;justify-content:center;margin-top:16px}
@@ -104,6 +105,7 @@ kbd{font:12px/1 monospace;background:#22252e;border:1px solid #3a3e4a;border-bot
       <div class="cell"><small>SCORE</small><span id="hScore">0</span></div>
       <div class="cell opt"><small>TIME</small><span id="hTime">0:00</span></div>
       <div class="cell opt"><small>HEADING</small><span id="hDir">E</span></div>
+      <div class="cell"><small>HP</small><span id="hHP" class="hp"></span></div>
     </div>
   </div>
   <p class="help"><kbd>↑</kbd> <kbd>↓</kbd> move · <kbd>←</kbd> <kbd>→</kbd> turn · <kbd>,</kbd> <kbd>.</kbd> or <kbd>A</kbd> <kbd>D</kbd> strafe · <kbd>Shift</kbd> run · <kbd>M</kbd> phone map · <kbd>X</kbd> lights · <button class="linkbtn" id="openEd2" type="button">Design your own floors</button></p>
@@ -226,7 +228,7 @@ function robotsStep(dt){hurt=Math.max(0,hurt-dt*1.6);let rf=false;
   if(r.back>0){r.back-=dt;   // backing off: facing you, moving away
     let df=toYou-r.face;df=Math.atan2(Math.sin(df),Math.cos(df));r.face+=Math.sign(df)*Math.min(Math.abs(df),ROB_TURN*dt);
     robMove(r,-Math.cos(toYou)*ROB_BACK*dt,-Math.sin(toYou)*ROB_BACK*dt);continue}
-  if(d<ROB_HIT){hurt=1;r.back=ROB_BACK_T;r.v=0;continue}   // bump: stops dead, then backs off
+  if(d<ROB_HIT){hurt=1;r.back=ROB_BACK_T;r.v=0;hp=Math.max(0,hp-1);continue}   // bump: costs a hit point; stops dead, then backs off
   // where to head: straight at you if you're in its square or the next, else to the neighbouring square that's a step closer to you
   if(!rf){robField();rf=true}
   let tx=px,ty=py;const ci=(r.y|0)*N+(r.x|0),cd=robDist[ci];
@@ -415,7 +417,7 @@ function drawScreens(dX,dY,pX,pY){
     panel(bk-ek,ZB+bz-ez,KB+bk+ek,zTop,SWID/2+CASE_M,true);   // casing box behind
     panel(0,ZB,KB,ZT,SWID/2,false)}}                          // the picture (bottom edges meet in the middle, tops lean toward you)
 // ---------- maze ----------
-let N,map,seen,goal,sprites,screens=[],px,py,ang,floor=1,score=0,got=0,total=0,t0=0,state='title',showMap=true,phoneK=0,walk=0,mapOX=0,mapOY=0,flash=0,toastMsg=null,darkOn=true,dk=1,toast=0;
+let N,map,seen,goal,sprites,screens=[],px,py,ang,floor=1,score=0,hp=8,got=0,total=0,t0=0,state='title',showMap=true,phoneK=0,walk=0,mapOX=0,mapOY=0,flash=0,toastMsg=null,darkOn=true,dk=1,toast=0;
 // ---------- the desert: open sand to the horizon, a few bushes, a song coming from one of them ----------
 function buildDesert(){riseAt=0;
   N=73;map=Array.from({length:N},(_,y)=>Uint8Array.from({length:N},(_,x)=>x==0||y==0||x==N-1||y==N-1?9:0));   // 9: invisible edge
@@ -1360,7 +1362,8 @@ function drawMap(){
 const hud={f:document.getElementById('hFloor'),s:document.getElementById('hScore'),d:document.getElementById('hDrv'),t:document.getElementById('hTime'),h:document.getElementById('hDir')};
 const set=(el,v)=>{if(el&&el.textContent!==v)el.textContent=v};
 const DIRS=['E','SE','S','SW','W','NW','N','NE'];
-let last=performance.now();
+let last=performance.now(),hpShown=-1;   // hit points: 8 red bars in the box below the view
+
 function loop(now){
   if(needLayout){needLayout=false;layout()}
   {const ms=now-last;dstat.frames++;if(ms>50)dstat.slow++;dstat.worst=Math.max(dstat.worst,ms)}
@@ -1376,7 +1379,7 @@ function loop(now){
   dk=inDesert?0:darkOn?Math.min(1,dk+dt*1.6):Math.max(0,dk-dt*1.6);toast=Math.max(0,toast-dt);
   if(ready&&!edOpen){if(state=='cal')drawCal(now);else{const bt=state=='play'?bobView()[1]:0;ang+=bt;try{render(now)}finally{ang-=bt}}}   // the twist only shows; it doesn't steer you
   if(state=='dbg')drawDbg();
-  set(hud.f,inDesert?'—':String(floor));set(hud.s,String(score));set(hud.d,`${got}/${total}`);
+  set(hud.f,inDesert?'—':String(floor));if(hpShown!==hp){hpShown=hp;const e=document.getElementById('hHP');if(e)e.innerHTML=Array.from({length:8},(_,i)=>`<i${i<hp?'':' class="off"'}></i>`).join('')}set(hud.s,String(score));set(hud.d,`${got}/${total}`);
   if(state=='play')set(hud.t,fmt((now-t0)/1000));
   const a=((ang%(2*Math.PI))+2*Math.PI)%(2*Math.PI);set(hud.h,DIRS[Math.round(a/(Math.PI/4))%8]);
   requestAnimationFrame(loop)}
@@ -1639,7 +1642,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v127</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v128</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
