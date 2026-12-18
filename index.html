@@ -329,13 +329,13 @@ function introMusicStart(){introMus.loop=true;if(musOn)return true;musOn=true;
       musAC.createMediaElementSource(introMus).connect(musG);musG.connect(musAC.destination)}
     if(musAC.state=='suspended')musAC.resume();musG.gain.cancelScheduledValues(musAC.currentTime);musG.gain.setValueAtTime(.9,musAC.currentTime)}catch(e){}
   introMus.currentTime=MUS_START;const p=introMus.play();if(p&&p.catch)p.catch(()=>{musOn=false});return false}
-// starting the game: if the story song is still going, it plays on to its end (over calibration and the desert), then stops
+// starting the game: the story song plays on through the scan screen (without looping), then fades out once the scan is done
 function introMusicFinish(){if(!musOn)return;introMus.loop=false}
 introMus.addEventListener('ended',()=>{if(!introMus.loop){musOn=false;vidPlay()}});
 function introMusicFade(){if(!musOn)return;musOn=false;
-  if(musDirect){let v=1;const iv=setInterval(()=>{v-=.05;if(v<=0||musOn){clearInterval(iv);if(!musOn)introMus.pause();introMus.volume=1}else introMus.volume=v},90);return}
+  if(musDirect){let v=1;const iv=setInterval(()=>{v-=.05;if(v<=0||musOn){clearInterval(iv);if(!musOn){introMus.pause();vidPlay()}introMus.volume=1}else introMus.volume=v},90);return}
   try{const t=musAC.currentTime;musG.gain.cancelScheduledValues(t);musG.gain.setValueAtTime(musG.gain.value,t);musG.gain.linearRampToValueAtTime(0,t+1.8)}catch(e){}
-  setTimeout(()=>{if(!musOn)introMus.pause()},1900)}
+  setTimeout(()=>{if(!musOn){introMus.pause();vidPlay()}},1900)}
 function startAV(){wantPlay=true;
   try{if(!ac){const AC=window.AudioContext||window.webkitAudioContext;ac=new AC();
     const src=ac.createMediaElementSource(vid),mg=ac.createChannelMerger(2);
@@ -833,7 +833,7 @@ cv.addEventListener('contextlost',()=>dstat.lost++);
 function start(){if(!ready||state=='cal')return;introMusicFinish();const phone=matchMedia('(pointer:coarse)').matches;
   if(state!='play'&&!tiltOn&&!tiltSeen&&phone)enableTilt();if(state=='done')floor++;
   if(state!='play'){if(floor==1&&!desertDone)buildDesert();else build();ov.hidden=true;pitch0=calDone?pitch0:null;pitch=0;mapFit={ok:false};   // after the scan, 'level' stays as upright
-    if(phone&&!calDone){state='cal';cal={t:0,win:[],hold:0,doneT:-1}}else{state='play';t0=performance.now()}}
+    if(phone&&!calDone){state='cal';cal={t:0,win:[],hold:0,doneT:-1}}else{state='play';introMusicFade();t0=performance.now()}}
   startAV()}
 // ---------- the scan screen: hold the phone upright and still so its sensor offset can be measured ----------
 const CAL_HOLD=1,CAL_WIN=.8,calImg=new Image(),calFlat=document.createElement('canvas'),calFlatCtx=calFlat.getContext('2d'),calWarp=document.createElement('canvas'),calWarpCtx=calWarp.getContext('2d'),calView={el:0,roll:0};calImg.src='calhand.jpg';
@@ -871,7 +871,7 @@ function calStepsSample(v3,now){const st=cal.steps;if(!lastOri||st.done)return;
 function calStep(dt){cal.t+=dt;headDelta=0;const now=performance.now();
   if(cal.doneT<0&&cal.t>1.2&&!tiltOn){calDone=true;cal.doneT=now-1000}   // motion blocked or missing: nothing to measure
   if(cal.steps&&cal.doneT<0&&now-cal.steps.t0>12000){cal.steps.done=true;cal.steps.skipped=true;cal.doneT=now}   // no steps: keep the defaults
-  if(cal.doneT>=0&&now-cal.doneT>=1000){cal=null;if(calNext=='dbg'){calNext=null;state='dbg';dbgEl.hidden=false;return}calTransStart(now);state='play';t0=performance.now()}}
+  if(cal.doneT>=0&&now-cal.doneT>=1000){cal=null;if(calNext=='dbg'){calNext=null;state='dbg';dbgEl.hidden=false;return}calTransStart(now);state='play';introMusicFade();t0=performance.now()}}   // scan done: the story song fades out
 // ---------- scan screen -> game: its last picture shrinks onto the handheld device's screen, then fades into the map ----------
 const CT_SHRINK=1.1,CT_FADE=.5;let calTrans=null;
 function calTransStart(now){try{const c=document.createElement('canvas');c.width=cv.width;c.height=cv.height;c.getContext('2d').drawImage(cv,0,0);   // the scan screen's last frame
@@ -1866,7 +1866,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v158</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v159</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
