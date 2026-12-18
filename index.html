@@ -48,7 +48,7 @@ h1{font:400 clamp(16px,3vw,24px)/1.2 "Press Start 2P",monospace;margin:4px 0 14p
 @keyframes blink{50%{opacity:0}}
 /* opening screen: backstory rolling up the screen, fading in at the bottom and out at the top */
 .crawl{position:relative;width:min(92%,520px);height:min(46vh,420px);overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 18%,#000 82%,transparent);mask-image:linear-gradient(transparent,#000 18%,#000 82%,transparent)}
-.crawlIn{padding:min(46vh,420px) 0 0;animation:crawl 41.665s linear infinite;text-align:left;font:400 clamp(9px,1.6vw,13px)/2 "Press Start 2P",monospace;color:#cfe9e6}
+.crawlIn{padding:min(46vh,420px) 0 0;animation:crawl 40.699s linear infinite;text-align:left;font:400 clamp(9px,1.6vw,13px)/2 "Press Start 2P",monospace;color:#cfe9e6}
 .crawlIn p{margin:0 0 2.2em}.crawlIn i{color:var(--accent);font-style:normal}
 @keyframes crawl{from{transform:translateY(0)}to{transform:translateY(-100%)}}
 
@@ -266,15 +266,16 @@ function songStart(){if(!ac||!sgL||songNode)return;
 function songStop(){if(songNode){try{songNode.stop()}catch(e){}songNode=null}}
 // ---------- opening music ----------
 const introMus=new Audio('intro.mp3');introMus.loop=true;
+const MUS_START=0;   // the song file is trimmed: its first second of silence is cut out
 let musLastT=0;introMus.addEventListener('timeupdate',()=>{const t=introMus.currentTime;if(t+1<musLastT){const c=document.querySelector('.crawlIn');if(c){c.style.animation='none';void c.offsetWidth;c.style.animation=''}}musLastT=t});   // song looped: start the text again with it
 introMus.preload='auto';introMus.setAttribute('playsinline','');
 let musAC=null,musG=null,musOn=false,musDirect=false;
 function introMusicStart(){if(musOn)return true;musOn=true;
-  if(musDirect){introMus.volume=1;introMus.currentTime=0;const p=introMus.play();if(p&&p.catch)p.catch(()=>{musOn=false});return false}
+  if(musDirect){introMus.volume=1;introMus.currentTime=MUS_START;const p=introMus.play();if(p&&p.catch)p.catch(()=>{musOn=false});return false}
   try{if(!musAC){const AC=window.AudioContext||window.webkitAudioContext;musAC=new AC();musG=musAC.createGain();musG.gain.value=.9;
       musAC.createMediaElementSource(introMus).connect(musG);musG.connect(musAC.destination)}
     if(musAC.state=='suspended')musAC.resume();musG.gain.cancelScheduledValues(musAC.currentTime);musG.gain.setValueAtTime(.9,musAC.currentTime)}catch(e){}
-  introMus.currentTime=0;const p=introMus.play();if(p&&p.catch)p.catch(()=>{musOn=false});return false}
+  introMus.currentTime=MUS_START;const p=introMus.play();if(p&&p.catch)p.catch(()=>{musOn=false});return false}
 function introMusicFade(){if(!musOn)return;musOn=false;
   if(musDirect){let v=1;const iv=setInterval(()=>{v-=.05;if(v<=0||musOn){clearInterval(iv);if(!musOn)introMus.pause();introMus.volume=1}else introMus.volume=v},90);return}
   try{const t=musAC.currentTime;musG.gain.cancelScheduledValues(t);musG.gain.setValueAtTime(musG.gain.value,t);musG.gain.linearRampToValueAtTime(0,t+1.8)}catch(e){}
@@ -1506,7 +1507,7 @@ if(!desertDone)buildDesert();else build();state='title';layout();needLayout=true
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v115</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v116</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
