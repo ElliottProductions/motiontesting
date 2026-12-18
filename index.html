@@ -931,11 +931,11 @@ function bobView(){if(!(BOB_CLONE&&bobStick>.02&&bobRec.profP&&bobRec.n>=3))retu
 function bobSway(){return BOB_CLONE&&bobStick>.02&&bobRec.prof&&bobRec.n>=3?Math.sin(bobSw*Math.PI*2)*Math.min(1,bobStick):Math.sin(walk*.5)}
 // ---- the phone as a window: push it away (not walking) and the view narrows, pull it close and it widens; you stay put ----
 // How far the phone has moved forward/back is tracked only between moments of holding still (so errors can't build up),
-// and the zoom drifts back to normal over several seconds. A window held 30 cm from the eye and pushed 15 cm further shows 1/1.5 as much.
+// and the zoom holds until you push or pull again, or start walking (which eases it back to normal). A window held 30 cm from the eye and pushed 15 cm further shows 1/1.5 as much.
 const ZOOM_EYE=.30,ZOOM_MIN=-.12,ZOOM_MAX=.25,ZOOM_RELAX=8;let PL=.66,zv=0,zd=0,zoomK=1;
 function zoomStep(a,dt,still,walking,busy){if(still)zv=0;else zv=(zv+a*dt)*Math.exp(-dt/4);
   if(walking||busy){zd*=Math.exp(-dt/.25);zv=0}else zd=Math.max(ZOOM_MIN,Math.min(ZOOM_MAX,zd+zv*dt));
-  zd*=Math.exp(-dt/ZOOM_RELAX)}
+}   // it stays where you left it until you push, pull, or start walking
 const ACCEL_T=2,STOP_T=.15,MOM_T=.1,STICK_SPEED=20/12;   // stick / arrow keys: top speed 20 ft/s, reached over 2 s
 let velF=0,velS=0;
 const ramp=(v,t,dt)=>{const speeding=t!=0&&Math.sign(t)==Math.sign(v||t)&&Math.abs(t)>Math.abs(v),step=dt/(speeding?ACCEL_T:STOP_T);return v<t?Math.min(t,v+step):Math.max(t,v-step)};
@@ -1751,7 +1751,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v147</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v148</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
