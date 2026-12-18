@@ -97,7 +97,7 @@ kbd{font:12px/1 monospace;background:#22252e;border:1px solid #3a3e4a;border-bot
       <canvas id="c" width="640" height="320"></canvas>
       <div class="vpad" id="vpad"><div class="stick" role="button" aria-label="Move: press to walk forward, swipe down to walk back"><div class="knob"></div></div></div>
       <div class="ttl" id="ttl"><div class="ttlName">Είδωλα</div><div class="ttlGo">TAP TO START</div></div>
-      <div class="ov" id="ov"><b>Είδωλα</b><div class="crawl"><div class="crawlIn"><p>The year is 20XX.</p><p>Self-replicating memetic pathogens copy themselves onto remote subterranean servers faster than they can be traced.</p><p>The 3rd North American Republic is on the verge of collapse.</p><p>You are attached to Disposal Unit 003, tracking the source of the most recent cognitohazard event.</p><p>You are trained to expect it to take multiple nights of careful measurements to detect the entrance to your subterranean query, but off in the distance you hear some music faintly playing.</p><p>You should be the only Disposal Agent in the area, and most of these underground facilities haven&#x27;t been staffed by humans for over a decade.</p><p>You suddenly wish you had applied for that service arm before this deployment, but now you may be about to come face to face with an actual cultist, and all you have is your detecting equipment.</p></div></div><div class="go" style="color:var(--accent)">Loading wall textures…</div><div class="ovbtns"><button id="openEd" type="button">Floor editor</button><button id="openDbg" type="button">Motion test</button></div><div id="floorsInfo"></div></div>
+      <div class="ov" id="ov"><b>Είδωλα</b><div class="crawl"><div class="crawlIn"><p>The year is 20XX.</p><p>Self-replicating memetic pathogens copy themselves onto remote subterranean servers faster than they can be traced.</p><p>You are belong to Disposal Unit 003, tracking the source of the most recent cognitohazard event.</p><p>The sand is interfering with your equipment, but in the distance you hear a retro-pop song.</p><p>These underground servers are autonomous, and haven&#x27;t been staffed by humans for over a decade...</p></div></div><div class="go" style="color:var(--accent)">Loading wall textures…</div><div class="ovbtns"><button id="openEd" type="button">Floor editor</button><button id="openDbg" type="button">Motion test</button></div><div id="floorsInfo"></div></div>
     </div>
     <div class="bar">
       <div class="cell"><small>FLOOR</small><span id="hFloor">1</span></div>
@@ -1478,7 +1478,7 @@ build();state='title';layout();needLayout=true;
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v110</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v111</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
