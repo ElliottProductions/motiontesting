@@ -56,6 +56,7 @@ h1{font:400 clamp(16px,3vw,24px)/1.2 "Press Start 2P",monospace;margin:4px 0 14p
 .cell{background:var(--bar2);box-shadow:inset 2px 2px 0 #08164a,inset -2px -2px 0 #3456c8;padding:6px 4px;text-align:center;font-family:"Press Start 2P",monospace}
 .cell small{display:block;font-size:clamp(7px,1.1vw,9px);color:#9fb3ff;margin-bottom:6px}
 .cell span{font-size:clamp(11px,2.2vw,20px);color:#fff;white-space:nowrap}
+.hand{display:flex!important;justify-content:center;align-items:center;height:2.3em;margin:-.35em 0 -.45em}.hand canvas{height:100%;image-rendering:pixelated;image-rendering:crisp-edges}
 .hp{display:flex!important;justify-content:center;align-items:flex-end;gap:2px;height:1.25em}.hp i{display:block;width:clamp(3px,.9vw,7px);height:100%;background:#ff2a2a;box-shadow:0 0 4px #ff2a2a}.hp i.off{background:#3a1420;box-shadow:none}
 .help{margin:14px 0 0;color:#a9acb8;font-size:14px}
 kbd{font:12px/1 monospace;background:#22252e;border:1px solid #3a3e4a;border-bottom-width:3px;border-radius:4px;padding:3px 6px;color:#fff}
@@ -106,7 +107,7 @@ kbd{font:12px/1 monospace;background:#22252e;border:1px solid #3a3e4a;border-bot
     </div>
     <div class="bar">
       <div class="cell"><small>FLOOR</small><span id="hFloor">1</span></div>
-      <div class="cell"><small>SCORE</small><span id="hScore">0</span></div>
+      <div class="cell"><small>LEFT HAND</small><span id="hScore" class="hand"></span></div>
       <div class="cell opt"><small>TIME</small><span id="hTime">0:00</span></div>
       <div class="cell opt"><small>HEADING</small><span id="hDir">E</span></div>
       <div class="cell"><small>HP</small><span id="hHP" class="hp"></span></div>
@@ -306,11 +307,11 @@ let wantPlay=false,ac=null,gL=null,gR=null,humG=null,hear={feet:Infinity,n:0,vol
 fetch('screen.mp4').then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>{vid.src=URL.createObjectURL(b);if(wantPlay)vid.play().catch(()=>{})}).catch(()=>{vid.src='screen.mp4';if(wantPlay)vid.play().catch(()=>{})});
 // ---------- the desert song (played from the bush, then from the box) ----------
 // decoded straight into the sound engine (iPhones don't reliably play several audio/video elements at once)
-let sgL=null,sgR=null,songFade=1,songBuf=null,songNode=null,songData=fetch('song.mp3').then(r=>r.arrayBuffer()).catch(()=>null);
-const SONG_A=1.95,SONG_B=50.3,SONG_SILENT_FT=600;   // play and loop only the music: skips the 2 s of silence at the start and the 2.7 s at the end
+let songHeld=false,sgL=null,sgR=null,songFade=1,songBuf=null,songNode=null,songData=fetch('song.mp3').then(r=>r.arrayBuffer()).catch(()=>null);
+const SONG_A=1.95,SONG_B=50.3,SONG_SILENT_FT=600,SONG_HELD_VOL=.32;   // play and loop only the music: skips the 2 s of silence at the start and the 2.7 s at the end
 let songLP=null;   // the song's muffler: closes down when the song is behind you
 function songStart(){if(!ac||!sgL||songNode)return;
-  const go=()=>{if(songNode||!inDesert||desertDone)return;const n=ac.createBufferSource();n.buffer=songBuf;n.loop=true;n.loopStart=SONG_A;n.loopEnd=Math.min(SONG_B,songBuf.duration);n.connect(songLP||sgL);if(!songLP)n.connect(sgR);n.start(0,SONG_A);songNode=n};
+  const go=()=>{if(songNode||!songHeld&&(!inDesert||desertDone))return;const n=ac.createBufferSource();n.buffer=songBuf;n.loop=true;n.loopStart=SONG_A;n.loopEnd=Math.min(SONG_B,songBuf.duration);n.connect(songLP||sgL);if(!songLP)n.connect(sgR);n.start(0,SONG_A);songNode=n};
   if(songBuf)go();else songData.then(d=>d&&ac.decodeAudioData(d.slice(0),b=>{songBuf=b;go()},()=>{}))}
 function songStop(){if(songNode){try{songNode.stop()}catch(e){}songNode=null}}
 // ---------- opening music ----------
@@ -376,13 +377,15 @@ function updateAudio(){
   else vid.volume=Math.max(Lt,Rt);
   if(humG)humG.gain.setTargetAtTime(state=='play'&&!inDesert?HUM:0,ac.currentTime,.25);   // steady hum everywhere in the data hall (no ducking near screens); none in the desert
   {let sl=0,sr=0;   // the song: one source, same loudness and left/right rules as a ceiling screen
-   if(inDesert&&songAt&&state=='play'){const ft=Math.hypot(songAt.x-px,songAt.y-py,.2)*FT;
+   if(songHeld&&(state=='play'||state=='done')){sl=sr=SONG_HELD_VOL}   // in your hand: the same in both ears, wherever you are
+   else if(inDesert&&songAt&&state=='play'){const ft=Math.hypot(songAt.x-px,songAt.y-py,.2)*FT;
      // close up: like a screen (8% at 55 ft); further out it keeps fading, to silence at 600 ft
      {const vol=(ft<=MAIN_FT?1-ft/MAIN_FT*.92:.08*Math.max(0,1-(ft-MAIN_FT)/(SONG_SILENT_FT-MAIN_FT))**2)*songFade,p=ft<3?0:Math.sin(Math.atan2(songAt.y-py,songAt.x-px)-ang);
        const pm=ft<=15?panMax(ft)/100:ft>=20?1:panMax(ft)/100+(1-panMax(ft)/100)*(ft-15)/5,R=.5+(pm-.5)*p,L=1-R,m=Math.max(L,R);sl=vol*L/m;sr=vol*R/m   /* open desert, no walls to bounce off: past 15 ft, a sound off to one side is in that ear only */}}
    if(sgL){const t=ac.currentTime;sgL.gain.setTargetAtTime(sl,t,.05);sgR.gain.setTargetAtTime(sr,t,.05)}
    // behind you: muffled (high notes rolled off), smoothly more so the further round it is; not when you're right next to it
-   if(songLP&&inDesert&&songAt){const ft=Math.hypot(songAt.x-px,songAt.y-py)*FT,bk=ft<3?0:(1-Math.cos(Math.atan2(songAt.y-py,songAt.x-px)-ang))/2*Math.min(1,(ft-3)/7);
+   if(songLP&&songHeld)songLP.frequency.setTargetAtTime(18000,ac.currentTime,.08);
+   else if(songLP&&inDesert&&songAt){const ft=Math.hypot(songAt.x-px,songAt.y-py)*FT,bk=ft<3?0:(1-Math.cos(Math.atan2(songAt.y-py,songAt.x-px)-ang))/2*Math.min(1,(ft-3)/7);
      songLP.frequency.setTargetAtTime(18000*Math.pow(900/18000,bk*bk),ac.currentTime,.08)}}
   const sum=Lt+Rt||1;hear={feet:near,n,vol:Math.max(Lt,Rt),L:Math.round(Lt/sum*100),R:Math.round(Rt/sum*100)}}
 function grabVideo(){if(vid.readyState>=2){try{vctx.drawImage(vid,0,0,VW,VH);vtex=new Uint32Array(vctx.getImageData(0,0,VW,VH).data.buffer)}catch(e){}}}
@@ -782,6 +785,7 @@ view.addEventListener('pointerdown',e=>{if(state!='play')return;
   if(devAt&&phoneK>.9){const r=cv.getBoundingClientRect(),cx=(e.clientX-r.left)*W/r.width,cy=(e.clientY-r.top)*H/r.height,
       lx=(cx-devAt.X)/devAt.k,ly=(cy-devAt.Y)/devAt.k;
     if(lx>=28&&lx<=198&&ly>=175&&ly<=292){e.preventDefault();bigOn=!bigOn;return}}   // the button panel below the screen
+  if(inDesert){const r=cv.getBoundingClientRect();if(tryPickRadio((e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height)){e.preventDefault();return}}
   const p=phoneLocal(e);
   if(p){e.preventDefault();const now=performance.now();if(now-lastTap<320){mapOX=mapOY=0}lastTap=now;
     mapDrag={x:p.x,y:p.y};try{view.setPointerCapture(e.pointerId)}catch(_){}return}
@@ -1009,9 +1013,9 @@ function drawClouds(){const dX=Math.cos(ang),dY=Math.sin(ang),pX=-dY*PL,pY=dX*PL
   ctx.globalAlpha=1}
 function boxStep(dt){sandStep(dt);
   if(inDesert){const r=sprites.find(q=>q.song);if(r&&!r.alt&&Math.hypot(r.x-px,r.y-py)<.3){r.alt=true;r.hq=r.wq*RAD2_H/RAD2_W}}   // walked right over the radio: it changes (any time, before or after the box comes up)
-  if(inDesert&&!box&&songAt){const sb=sprites.find(q=>q.song);
-    if(sb&&!riseAt&&Math.hypot(sb.x-px,sb.y-py)<1.6)riseAt=performance.now()+2000;   // you've found it... two seconds later, the ground moves
-    if(sb&&riseAt&&performance.now()>=riseAt){riseAt=0;
+  if(inDesert&&!box&&songAt){const sb=songAt;   // where the radio is (or was, if you've picked it up)
+    if(!riseAt&&Math.hypot(sb.x-px,sb.y-py)<1.6)riseAt=performance.now()+2000;   // you've found it... two seconds later, the ground moves
+    if(riseAt&&performance.now()>=riseAt){riseAt=0;
       // it rises on a random square right next to the radio
       const rx=Math.floor(sb.x),ry=Math.floor(sb.y),opts=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]].filter(([a,b])=>rx+a>1&&ry+b>1&&rx+a<N-2&&ry+b<N-2);
       const [ox,oy]=opts[Math.random()*opts.length|0],cx=rx+ox,cy=ry+oy,vx=px-(cx+.5),vy=py-(cy+.5);
@@ -1032,7 +1036,7 @@ function boxStep(dt){sandStep(dt);
     if(box.t>=BOX_RIDE){box.ph='still';box.t=0;shakeK=0}}
   else if(box.ph=='still'){fadeK=1;if(box.t>=.7){arriveHall()}}   // the rumbling stops in the dark... then you're somewhere else
   else if(box.ph=='arrive'){fadeK=Math.max(0,1-box.t/.6);if(box.t>=1.4){box.ph='opening';box.t=0;sfxDing();setTimeout(sfxDoors,350)}}}
-function arriveHall(){desertDone=true;grains=[];songStop();songFade=1;songAt=null;
+function arriveHall(){desertDone=true;grains=[];if(!songHeld)songStop();songFade=1;songAt=null;
   build();   // floor 1 of the data hall
   // you're standing in the same kind of box on the start square, doors toward the way you're facing
   const dx=Math.round(Math.cos(ang)),dy=Math.round(Math.sin(ang));
@@ -1059,7 +1063,7 @@ function update(dt){
   if(velF||velS){const ox=px,oy=py;tryMove((dx*velF-dy*velS)*mv,(dy*velF+dx*velS)*mv);walk+=Math.hypot(px-ox,py-oy)*5}
   bobStick=busy?0:Math.hypot(velF,velS);if(bobStick>.02){const np=bobPh+dt/bobRec.period*Math.min(1.2,bobStick);if(np>=1)bobOdd^=1;bobPh=np%1;bobSw=(bobOdd+bobPh)/2}   // the stick: step along the recorded bob at your own pace
   for(let i=sprites.length-1;i>=0;i--){const sp=sprites[i];
-    if(sp.t=='body'&&sp.badge&&Math.hypot(sp.x-px,sp.y-py)<.5){sp.badge=false;got++;score+=100;bag.push(sp.bi);flash=1;toast=1.4;toastMsg='ID BADGE +100';badgeT=badgeT>=0&&badgeT<3.35?Math.min(badgeT,.35):0;if(badgeCur!==sp.bi){badgeCur=sp.bi;badgeDarkLv=-1}}}
+    if(sp.t=='body'&&sp.badge&&Math.hypot(sp.x-px,sp.y-py)<.5){sp.badge=false;got++;score+=100;bag.push(sp.bi);flash=1;toast=1.4;toastMsg='ID BADGE';badgeT=badgeT>=0&&badgeT<3.35?Math.min(badgeT,.35):0;if(badgeCur!==sp.bi){badgeCur=sp.bi;badgeDarkLv=-1}}}
   flash=Math.max(0,flash-dt*3);
   // the card scanner by the exit door
   // only when you're right up against the elevator wall (your collision limit is ~.22 squares from a wall)
@@ -1328,7 +1332,8 @@ function render(now){
           if((fx*vx+fy*vy)/vl<Math.cos(.45)){fi=5;flip=(fx*-dY+fy*dX)>0}}   // turned away from you: the turning picture, mirrored if it's turned to your right
         const R=ROBF[fi];if(!R.px)continue;TX=R.px;TW=R.w;TH=R.h;wq=R.wq*ROB_SCALE;hq=R.hq*ROB_SCALE;hc=flip?1-R.hc:R.hc}
       if(!TX)continue;
-      const sw=wq*F/o.ty,sh=hq*F/o.ty,scx=W/2*(1+o.tx/o.ty)+(rb?(.5-hc)*sw:0),bot=HZ+EYE*F/o.ty+sh*(rb?.01:.04),top=bot-sh;   // the radio sits a touch into the sand; the robot keeps its head over its spot
+      const sw=wq*F/o.ty,sh=hq*F/o.ty,scx=W/2*(1+o.tx/o.ty)+(rb?(.5-hc)*sw:0),bot=HZ+EYE*F/o.ty+sh*(rb?.01:.04),top=bot-sh;
+      if(o.s.song)o.s.scr={x0:scx-sw/2,x1:scx+sw/2,y0:top,y1:bot,at:performance.now()};   // where it is on screen, for tapping it   // the radio sits a touch into the sand; the robot keeps its head over its spot
       const lk=dk>0?lightAt(o.ty)*256|0:256;   // in the dim data hall: darker further away, like the people
       const x0=Math.max(0,Math.ceil(scx-sw/2)),x1=Math.min(W,scx+sw/2),y0=Math.max(0,Math.ceil(top)),y1=Math.min(H,bot);
       for(let x=x0;x<x1;x++){if(o.ty>=zb[x])continue;o.s.seen=true;let tx=Math.min(TW-1,((x-(scx-sw/2))*TW/sw)|0);if(flip)tx=TW-1-tx;
@@ -1498,11 +1503,25 @@ function drawMap(){
   ctx.fillStyle='#fff';ctx.fillRect(o+px*s-2.5,o+py*s-2.5,5,5);ctx.lineWidth=2;
   ctx.strokeStyle='#fff';ctx.beginPath();ctx.moveTo(o+px*s,o+py*s);ctx.lineTo(o+(px+Math.cos(ang)*1.6)*s,o+(py+Math.sin(ang)*1.6)*s);ctx.stroke()}
 
+// ---------- what you're carrying: the left hand ----------
+// Tap the radio while you're within a few feet of it to pick it up. Its song then stays with you (in both ears), looping, from floor to floor.
+let held=null;
+const RADIO_ART=["                       #    ", "                      #     ", "        ########     #      ", "       #        #   #       ", " ########################## ", " #                        # ", " #   ###    ############# # ", " #  #   #   # # # # # # # # ", " # # # # #  ############# # ", " # #  #  #                # ", " # # # # #    ###   ###   # ", " #  #   #    #   # #   #  # ", " #   ###     #   # #   #  # ", " #            ###   ###   # ", " ########################## ", "   ##                  ##   ", "                            "];
+function radioIcon(){const c=document.createElement('canvas');c.width=RADIO_ART[0].length;c.height=RADIO_ART.length;const g=c.getContext('2d');g.fillStyle='#dff3ff';
+  RADIO_ART.forEach((r,y)=>{for(let x=0;x<r.length;x++)if(r[x]=='#')g.fillRect(x,y,1,1)});c.title='radio';return c}
+const PICK_R=.3;   // about 3.5 ft
+function tryPickRadio(cx,cy){const r=sprites.find(q=>q.song);if(!r||!r.scr||performance.now()-r.scr.at>200)return false;
+  const m=Math.max(6,(r.scr.x1-r.scr.x0)*.15),d=Math.hypot(r.x-px,r.y-py),inX=cx>=r.scr.x0-m&&cx<=r.scr.x1+m;
+  // close up the radio sits at your feet, often below the bottom of the view, so then a tap anywhere low in its direction counts
+  const hit=inX&&(cy>=r.scr.y0-m&&cy<=r.scr.y1+m||d<=PICK_R&&cy>HZ);
+  if(!hit)return false;
+  if(d>PICK_R){toast=1.2;toastMsg='TOO FAR';return true}
+  sprites=sprites.filter(q=>q!==r);held='radio';songHeld=true;flash=1;toast=1.4;toastMsg='RADIO';return true}
 // ---------- HUD + loop ----------
 const hud={f:document.getElementById('hFloor'),s:document.getElementById('hScore'),d:document.getElementById('hDrv'),t:document.getElementById('hTime'),h:document.getElementById('hDir')};
 const set=(el,v)=>{if(el&&el.textContent!==v)el.textContent=v};
 const DIRS=['E','SE','S','SW','W','NW','N','NE'];
-let last=performance.now(),hpShown=-1;   // hit points: 8 red bars in the box below the view
+let last=performance.now(),hpShown=-1,handShown=-1;   // hit points: 8 red bars in the box below the view
 
 function loop(now){
   if(needLayout){needLayout=false;layout()}
@@ -1519,7 +1538,7 @@ function loop(now){
   dk=inDesert?0:darkOn?Math.min(1,dk+dt*1.6):Math.max(0,dk-dt*1.6);toast=Math.max(0,toast-dt);
   if(ready&&!edOpen){if(state=='cal')drawCal(now);else{const bt=state=='play'?bobView()[1]:0,F0=F;zoomK=state=='play'?(ZOOM_EYE+zd)/ZOOM_EYE:1;ang+=bt;F=F0*zoomK;PL=.66/zoomK;try{render(now)}finally{ang-=bt;F=F0;PL=.66}}}   // the twist only shows; it doesn't steer you
   if(state=='dbg')drawDbg();
-  set(hud.f,inDesert?'—':String(floor));if(hpShown!==hp){hpShown=hp;const e=document.getElementById('hHP');if(e)e.innerHTML=Array.from({length:8},(_,i)=>`<i${i<hp?'':' class="off"'}></i>`).join('')}set(hud.s,String(score));set(hud.d,`${got}/${total}`);
+  set(hud.f,inDesert?'—':String(floor));if(hpShown!==hp){hpShown=hp;const e=document.getElementById('hHP');if(e)e.innerHTML=Array.from({length:8},(_,i)=>`<i${i<hp?'':' class="off"'}></i>`).join('')}if(handShown!==held){handShown=held;const e=hud.s;e.innerHTML='';if(held=='radio')e.appendChild(radioIcon())}set(hud.d,`${got}/${total}`);
   if(state=='play')set(hud.t,fmt((now-t0)/1000));
   const a=((ang%(2*Math.PI))+2*Math.PI)%(2*Math.PI);set(hud.h,DIRS[Math.round(a/(Math.PI/4))%8]);
   requestAnimationFrame(loop)}
@@ -1787,7 +1806,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v153</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v154</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
