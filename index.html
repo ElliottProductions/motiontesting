@@ -384,13 +384,19 @@ function updateAudio(){
 function grabVideo(){if(vid.readyState>=2){try{vctx.drawImage(vid,0,0,VW,VH);vtex=new Uint32Array(vctx.getImageData(0,0,VW,VH).data.buffer)}catch(e){}}}
 // each screen is two panels back to back (a V shape), both tilted forward to face down at you; draw the one facing you
 const CASE_T=.06,CASE_M=.028,CASE=pack(30,32,38),CASE_EDGE=pack(62,66,76);   // screen casing: depth and overhang (in squares)
+// A screen with a wall behind it (on one side, along the way it faces) hangs right against that wall, at the edge of its
+// square, facing out; otherwise it hangs in the middle of its square and turns to whichever side you're on.
+function screenWallSide(isOpen,x,y,nx,ny){const a=isOpen(x+nx,y+ny),b=isOpen(x-nx,y-ny);return a&&!b?-1:!a&&b?1:0}   // +1: wall on the +normal side
+const SCREEN_BACK=CASE_T+CASE_M+.01;   // how far the casing reaches behind the picture's bottom edge
+function screenToWall(sc){const w=screenWallSide((x,y)=>map[y]?.[x]===0,sc.x|0,sc.y|0,sc.nx,sc.ny);if(!w)return sc;
+  const off=.5-SCREEN_BACK;sc.x+=sc.nx*w*off;sc.y+=sc.ny*w*off;sc.fix=-w;return sc}   // fix: always faces away from the wall
 function drawScreens(dX,dY,pX,pY){
   // farthest first, so nearer screens are drawn over farther ones
   const order=screens.map(sc=>[Math.hypot(sc.x-px,sc.y-py),sc]).filter(a=>a[0]<=16).sort((a,b)=>b[0]-a[0]);
   // the casing box sits behind the picture: pushed back along the screen's normal and a little larger all round
   const SL=Math.hypot(KB,ZT-ZB),bk=-CASE_T*(ZT-ZB)/SL,bz=CASE_T*KB/SL,ek=CASE_M*KB/SL,ez=CASE_M*(ZT-ZB)/SL;
   for(const[,sc]of order){
-    const sd=((px-sc.x)*sc.nx+(py-sc.y)*sc.ny)>=0?1:-1,nx=sc.nx*sd,ny=sc.ny*sd,tx=ny,ty=-nx;
+    const sd=sc.fix||(((px-sc.x)*sc.nx+(py-sc.y)*sc.ny)>=0?1:-1),nx=sc.nx*sd,ny=sc.ny*sd,tx=ny,ty=-nx;
     const ox=px-sc.x,oy=py-sc.y,on=ox*nx+oy*ny,ot=ox*tx+oy*ty;
     // one flat panel: bottom edge at (kb,zb), top edge at (kt,zt) (k = toward you), half-width hw
     const panel=(kb,zB,kt,zt,hw,solid)=>{
@@ -1499,7 +1505,7 @@ function loadFloor(f){
   for(const[x,y,b]of ppl)sprites.push({x:x+.5,y:y+.5,t:'body',badge:true,bi:b-1});
   for(const[x,y]of(f.robots||[]))if(map[y]?.[x]===0)sprites.push({x:x+.5,y:y+.5,t:'robot',st:0,back:0,v:0,face:Math.random()*Math.PI*2});robDist=null;robDistAt=-1;
   total=ppl.length;got=0;
-  screens=(f.screens||[]).filter(([x,y])=>map[y]?.[x]===0).map(([x,y,v])=>({x:x+.5,y:y+.5,nx:v?0:1,ny:v?1:0}));
+  screens=(f.screens||[]).filter(([x,y])=>map[y]?.[x]===0).map(([x,y,v])=>screenToWall({x:x+.5,y:y+.5,nx:v?0:1,ny:v?1:0}));
   seen=new Uint8Array(N*N);mapOX=mapOY=0;badgeT=-1;
   px=f.start.x+.5;py=f.start.y+.5;ang=(f.start.d||0)*Math.PI/2;t0=performance.now();
   if(map[f.start.y]?.[f.start.x]!==0)return false;
@@ -1634,8 +1640,9 @@ function edDraw(){
   {const arms=lampArms(f.lamps.map(([x,y,v])=>({x,y,v})),f.n,(x,y)=>x>=0&&y>=0&&x<f.n&&y<f.n&&f.cells[y*f.n+x]==='0'),w=Math.max(2,c*.16);g.fillStyle='#fff6c8';
    for(const[i,m]of arms){const x=i%f.n,y=i/f.n|0,cx=x*c+c/2,cy=y*c+c/2;g.fillRect(cx-w/2,cy-w/2,w,w);
      if(m&ARM_E)g.fillRect(cx,cy-w/2,c/2,w);if(m&ARM_W)g.fillRect(x*c,cy-w/2,c/2,w);if(m&ARM_N)g.fillRect(cx-w/2,y*c,w,c/2);if(m&ARM_S)g.fillRect(cx-w/2,cy,w,c/2)}}
-  for(const[x,y,v]of f.screens){g.fillStyle='#fff';const w=Math.max(2,c*.18),l=c*.8;
-    if(v)g.fillRect(x*c+c*.1,y*c+c/2-w/2,l,w);else g.fillRect(x*c+c/2-w/2,y*c+c*.1,w,l)}
+  for(const[x,y,v]of f.screens){g.fillStyle='#fff';const w=Math.max(2,c*.18),l=c*.8,
+      side=screenWallSide((xx,yy)=>xx>=0&&yy>=0&&xx<n&&yy<n&&f.cells[yy*n+xx]==='0',x,y,v?0:1,v?1:0),sh=side*(c/2-w/2-1);   // against a wall: drawn at that edge
+    if(v)g.fillRect(x*c+c*.1,y*c+c/2-w/2+sh,l,w);else g.fillRect(x*c+c/2-w/2+sh,y*c+c*.1,w,l)}
   for(const[x,y,b]of f.people){const X=x*c+c/2,Y=y*c+c/2,r=c*.34;g.fillStyle='#8e1f2a';g.beginPath();g.arc(X,Y,r,0,7);g.fill();
     g.lineWidth=Math.max(1.5,c*.08);g.strokeStyle=b>=4?'#ebd72d':'#e9b4bb';g.stroke();
     if(c>=12){g.fillStyle='#fff';g.font=`bold ${Math.round(c*.42)}px system-ui,sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(b,X,Y+1)}}
@@ -1724,7 +1731,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v140</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v141</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
