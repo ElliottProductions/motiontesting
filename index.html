@@ -101,7 +101,7 @@ kbd{font:12px/1 monospace;background:#22252e;border:1px solid #3a3e4a;border-bot
   <div class="screen">
     <div class="view">
       <canvas id="c" width="640" height="320"></canvas>
-      <div class="vpad" id="vpad"><div class="stick" role="button" aria-label="Move: press to walk forward; swipe down to walk back, left or right to step sideways"><i class="al"></i><i class="ar"></i><div class="knob"></div></div></div>
+      <div class="vpad" id="vpad"><div class="stick" role="button" aria-label="Move: press to walk forward; swipe down to walk back, left or right to step sideways, or diagonally to go at an angle"><i class="al"></i><i class="ar"></i><div class="knob"></div></div></div>
       <div class="ttl" id="ttl"><div class="ttlName">Είδωλα</div><div class="ttlGo">TAP TO START</div></div>
       <div class="ov" id="ov"><b>Είδωλα</b><div class="crawl"><div class="crawlIn"><p>The year is 20XX.</p><p>Self-replicating memetic pathogens copy themselves onto remote subterranean servers faster than they can be traced.</p><p>You belong to Disposal Unit 003, tracking the source of the most recent cognito-hazard event.</p><p>The sand is interfering with your equipment, but in the distance you hear a retro-pop song.</p><p>These underground servers are autonomous, and haven&#x27;t been staffed by humans for over a decade...</p></div></div><div class="go" style="color:var(--accent)">Loading wall textures…</div><div class="ovbtns"><button id="openEd" type="button">Floor editor</button><button id="openDbg" type="button">Motion test</button></div><div id="floorsInfo"></div></div>
     </div>
@@ -115,7 +115,7 @@ kbd{font:12px/1 monospace;background:#22252e;border:1px solid #3a3e4a;border-bot
   </div>
   <p class="help"><kbd>↑</kbd> <kbd>↓</kbd> move · <kbd>←</kbd> <kbd>→</kbd> turn · <kbd>,</kbd> <kbd>.</kbd> or <kbd>A</kbd> <kbd>D</kbd> strafe · <kbd>Shift</kbd> run · <kbd>M</kbd> phone map · <kbd>X</kbd> lights · <button class="linkbtn" id="openEd2" type="button">Design your own floors</button></p>
   <div class="pad" id="pad">
-    <span></span><div class="stick" role="button" aria-label="Move: press to walk forward; swipe down to walk back, left or right to step sideways"><i class="al"></i><i class="ar"></i><div class="knob"></div></div><span></span>
+    <span></span><div class="stick" role="button" aria-label="Move: press to walk forward; swipe down to walk back, left or right to step sideways, or diagonally to go at an angle"><i class="al"></i><i class="ar"></i><div class="knob"></div></div><span></span>
     <button data-k="a" aria-label="Step left">⇠</button><span></span><button data-k="d" aria-label="Step right">⇢</button>
   </div>
   <p class="tilt" id="tiltMsg">Turn yourself and the phone to look around: 90° in real life is 90° in the game.</p>
@@ -800,17 +800,21 @@ view.addEventListener('pointermove',e=>{
   if(dragX!=null){dragDX+=(e.clientX-dragX)*(W/view.clientWidth);dragX=e.clientX}});
 for(const ev of['pointerup','pointercancel'])view.addEventListener(ev,()=>{dragX=null;mapDrag=null});
 for(const b of document.querySelectorAll('#vpad button'))b.addEventListener('pointerdown',e=>e.stopPropagation());
-// movement stick: pressing walks forward; swipe down to walk backward, left or right to step sideways, up for forward again; letting go stops
+// movement stick: pressing walks forward; swipe down to walk backward, left or right to step sideways, up for forward again,
+// or any diagonal in between to go that way at an angle; letting go stops
+const STICK_DIRS=[[0,1],[1,1],[1,0],[1,-1],[0,-1],[-1,-1],[-1,0],[-1,1]];   // [forward, right] for swipes right, up-right, up, ... (45° apart)
 for(const st of document.querySelectorAll('.stick')){
-  // mode: 1 forward, -1 back, 2 step right, -2 step left. Each swipe of ~14 px picks the way it went (up, down, left, right).
-  let id=null,mode=0;
-  const set=m=>{mode=m;keys.ArrowUp=m==1;keys.ArrowDown=m==-1;keys.StickR=m==2;keys.StickL=m==-2;
-    st.classList.toggle('fwd',m==1);st.classList.toggle('back',m==-1);st.classList.toggle('right',m==2);st.classList.toggle('left',m==-2)};
+  // mode: [forward, right], each -1, 0 or 1. Each swipe of ~14 px picks the nearest of 8 directions it went.
+  let id=null,mode='0,0';const knob=st.querySelector('.knob');
+  const set=(f,r)=>{mode=f+','+r;keys.ArrowUp=f>0;keys.ArrowDown=f<0;keys.StickR=r>0;keys.StickL=r<0;
+    st.classList.toggle('fwd',f>0&&!r);st.classList.toggle('back',f<0&&!r);st.classList.toggle('right',r>0&&!f);st.classList.toggle('left',r<0&&!f);
+    // diagonals: tip the knob both ways at once
+    if(knob)knob.style.transform=f&&r?`perspective(120px) translate(${r*19}%,${-f*19}%) rotateX(${f*22}deg) rotateY(${r*22}deg) scale(.95)`:''};
   st.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();if(state!='play')start();
-    id={x:e.clientX,y:e.clientY};try{st.setPointerCapture(e.pointerId)}catch(_){}set(1)});
+    id={x:e.clientX,y:e.clientY};try{st.setPointerCapture(e.pointerId)}catch(_){}set(1,0)});
   st.addEventListener('pointermove',e=>{if(!id)return;const dx=e.clientX-id.x,dy=e.clientY-id.y;if(Math.hypot(dx,dy)<14)return;
-    const m=Math.abs(dx)>Math.abs(dy)?(dx>0?2:-2):(dy>0?-1:1);if(m!==mode)set(m);id={x:e.clientX,y:e.clientY}});   // swiped: go that way
-  for(const ev of['pointerup','pointercancel','lostpointercapture'])st.addEventListener(ev,()=>{if(!id)return;id=null;set(0)})}
+    const k=((Math.round(Math.atan2(-dy,dx)/(Math.PI/4))%8)+8)%8,[f,r]=STICK_DIRS[k];if(f+','+r!==mode)set(f,r);id={x:e.clientX,y:e.clientY}});   // swiped: go that way
+  for(const ev of['pointerup','pointercancel','lostpointercapture'])st.addEventListener(ev,()=>{if(!id)return;id=null;set(0,0)})}
 // Portrait phones: tall view. Horizontal field of view stays the same; the extra height shows more ceiling and floor.
 function setRes(w,h,f){if(w==W&&h==H&&f==F)return;dstat.resizes++;W=w;H=h;F=f;cv.width=W;cv.height=H;img=ctx.createImageData(W,H);buf=new Uint32Array(img.data.buffer);
   zb=new Float32Array(W);ceilRow=new Uint32Array(H);floorRow=new Uint32Array(H)}
@@ -1859,7 +1863,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v155</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v156</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
