@@ -570,14 +570,14 @@ const BACK_K=.95,BACK_RAMP=.15,BACK_PULL_GAIN=1.6,TILT_RATE=1.1,PUSH_MIN=.8,EASE
 // TURN_RATE rad/s (~57°/s) pauses motion reading, pulls last at most PULL_MAX_T s (PULL_MOVE_MAX_T for a pull that moves you),
 // a pull moves you back only if the phone was held still REST_T s within REST_GAP ms before it started,
 // 'phone is still' = all-direction movement under STILL_E m/s² for STILL_T s (walking's bounce keeps it above), safety limit (s), squares per metre of phone travel
-let tiltRate=0,tilting=false,tiltEndT=0,tiltHold=0,tiltEl=null,moveDone=0,push=null,pull=null,portalV=0,moveDue=0,lastEnd=-1e9,eS=0,stillT=0,restUntil=0,stillAt=-1e9,coastV=0,walkOn=false,walkDir=1,flipT=0,bE=0,bInT=0,bOutT=0,bigTurnAt=-1e9,truthDir=0,walkV=0,walkBase=0,eVref=1,walkTm=0,walkEndAt=-1e9,momX=0,momY=0,eV=0,lullT=0,realEndAt=-1e9,eVwalk=.8,cruiseV=.7,walkT=0,fBias=0,devBias=[0,0,0],calDone=false,cal=null,eF=0,stillF=0,mbuf=[],gl=null,aS=0,easeT=0,gUp=0,axSign=-1;   // axSign: -1 = flipped sensor (the phone tested); corrected automatically from gravity
+let sideEase=0,sideEaseV=0,side=null,sideEnd=-1e9,sideRest=0,strafeOn=false,strafeDir=1,strafeV=0,strafeBase=0,latS=0,sBias=0,moveDueS=0,moveDoneS=0,rollRate=0,rollEl=null,rolling=false,rollHold=0,tiltRate=0,tilting=false,tiltEndT=0,tiltHold=0,tiltEl=null,moveDone=0,push=null,pull=null,portalV=0,moveDue=0,lastEnd=-1e9,eS=0,stillT=0,restUntil=0,stillAt=-1e9,coastV=0,walkOn=false,walkDir=1,flipT=0,bE=0,bInT=0,bOutT=0,bigTurnAt=-1e9,truthDir=0,walkV=0,walkBase=0,eVref=1,walkTm=0,walkEndAt=-1e9,momX=0,momY=0,eV=0,lullT=0,realEndAt=-1e9,eVwalk=.8,cruiseV=.7,walkT=0,fBias=0,devBias=[0,0,0],calDone=false,cal=null,eF=0,stillF=0,mbuf=[],gl=null,aS=0,easeT=0,gUp=0,axSign=-1;   // axSign: -1 = flipped sensor (the phone tested); corrected automatically from gravity
 // ---------- motion test: what the sensors say, and what that does to your movement ----------
-const DLOG=[],DLOG_N=1400;let dlA=0,calNext=null,dbgDist=0;
+const DLOG=[],DLOG_N=1400;let dlA=0,dlS=0,calNext=null,dbgDist=0,dbgSide=0;
 function onMotion(e){onMotionCore(e);
-  if(state=='play'||state=='dbg'){const st=walkOn?(walkDir>0?6:7):turning?4:tilting||performance.now()<tiltHold?8:push?1:pull?(pull.ghost?3:pull.move?2:5):0;
-    DLOG.push([performance.now(),dlA,aS,eV,eF,turnRate,portalV,st,walkT>.4?1:0,fBias,cruiseV,truthDir]);if(DLOG.length>DLOG_N)DLOG.shift()}}
+  if(state=='play'||state=='dbg'){const st=walkOn?(walkDir>0?6:7):strafeOn?10:side?9:turning?4:tilting||performance.now()<tiltHold?8:push?1:pull?(pull.ghost?3:pull.move?2:5):0;
+    DLOG.push([performance.now(),dlA,aS,eV,eF,turnRate,portalV,st,walkT>.4?1:0,fBias,cruiseV,truthDir,dlS,strafeOn?strafeDir*strafeV:side?side.v:0]);if(DLOG.length>DLOG_N)DLOG.shift()}}
 function onMotionCore(e){
-  if(state!='play'&&state!='cal'&&state!='dbg'||door.open){push=pull=null;walkOn=false;portalV=0;moveDue=0;return}
+  if(state!='play'&&state!='cal'&&state!='dbg'||door.open){push=pull=null;walkOn=false;portalV=0;moveDue=0;side=null;strafeOn=false;moveDueS=0;return}
   const A=e.acceleration,G=e.accelerationIncludingGravity,fr=lastOri;
   if(G&&G.x!=null){const k=1-Math.exp(-Math.min(.05,(e.interval>1?e.interval/1000:e.interval)||.016)/.25);gLP=gLP?[gLP[0]+(G.x-gLP[0])*k,gLP[1]+(G.y-gLP[1])*k,gLP[2]+(G.z-gLP[2])*k]:[G.x,G.y,G.z]}   // gravity, smoothed (for phones with no gyroscope)
   // which way round does this phone report the sensor? At rest the reading with gravity should point UP in the world;
@@ -594,15 +594,16 @@ function onMotionCore(e){
   v3=[v3[0]-devBias[0],v3[1]-devBias[1],v3[2]-devBias[2]];   // the phone's own offset, measured on the scan screen
   {const dtm=Math.min(.05,(e.interval>1?e.interval/1000:e.interval)||.016);   // how much the phone is moving at all (any direction): footsteps keep this up
    eS+=(Math.hypot(v3[0],v3[1],v3[2])-eS)*(1-Math.exp(-dtm/.2));stillT=eS<STILL_E?stillT+dtm:0;eF+=(Math.hypot(v3[0],v3[1],v3[2])-eF)*(1-Math.exp(-dtm/.06));stillF=eF<STILL_E?stillF+dtm:0;if(stillF>=REST_T)stillAt=performance.now()}   // eF: quicker gauge, for 'held still before a pull'
-  let fwdA;
+  let fwdA,latA=0;
   if(fr&&fr.f){const R=fr.R,wx=R[0][0]*v3[0]+R[0][1]*v3[1]+R[0][2]*v3[2],wy=R[1][0]*v3[0]+R[1][1]*v3[1]+R[1][2]*v3[2];
-    fwdA=wx*fr.f[0]+wy*fr.f[1]}                         // along the floor, in the direction you're facing (up-and-down bounce ignored)
+    fwdA=wx*fr.f[0]+wy*fr.f[1];latA=wx*fr.f[1]-wy*fr.f[0]}   // latA: along the floor to your right                         // along the floor, in the direction you're facing (up-and-down bounce ignored)
   else fwdA=-v3[2];                                     // no orientation yet: straight out of the back of the phone
   {const dtb=Math.min(.05,(e.interval>1?e.interval/1000:e.interval)||.016);
    // only while you're genuinely standing still (phone steady for half a second): never while walking, turning or stuck
    if(!push&&!pull&&!turning&&stillF>=.5&&performance.now()-turnDoneAt>1000&&Math.abs(fwdA-fBias)<1)fBias=Math.max(-.2,Math.min(.2,fBias+(fwdA-fBias)*(1-Math.exp(-dtb/BIAS_T))));   // a phone that always reads a little forward or back
-   fwdA-=fBias}
-  const a=fwdA,now=performance.now(),dt=Math.min(.05,(e.interval>1?e.interval/1000:e.interval)||.016);dlA=a;
+   if(!side&&!strafeOn&&!turning&&stillF>=.5&&performance.now()-turnDoneAt>1000&&Math.abs(latA-sBias)<1)sBias=Math.max(-.2,Math.min(.2,sBias+(latA-sBias)*(1-Math.exp(-dtb/BIAS_T))));
+   fwdA-=fBias;latA-=sBias}
+  const a=fwdA,now=performance.now(),dt=Math.min(.05,(e.interval>1?e.interval/1000:e.interval)||.016);dlA=a;dlS=latA;
   // footsteps: walking bounces the phone up and down (pushes and pulls don't), so the bounce says "you are walking"
   {const wz=fr?fr.R[2][0]*v3[0]+fr.R[2][1]*v3[1]+fr.R[2][2]*v3[2]:0;eV+=(Math.abs(wz)-eV)*(1-Math.exp(-dt/.25));bobRecord(wz,dt,walkOn&&walkDir>0&&!turning&&state=='play')}
   lullT=eF<Math.max(STILL_E*1.2,eVwalk*.35)?lullT+dt:0;   // brief dips between steps don't count; a longer lull means you've stopped
@@ -630,7 +631,8 @@ function onMotionCore(e){
   {const el=fr?Math.asin(Math.max(-1,Math.min(1,-fr.R[2][2]))):null;
    if(el!=null&&tiltEl!=null)tiltRate+=(Math.min(10,Math.abs(el-tiltEl)/Math.max(.004,dt))-tiltRate)*(1-Math.exp(-dt/.04));tiltEl=el;
    if(tiltRate>TILT_RATE){tilting=true;tiltEndT=0}else if(tilting){if(tiltRate<TILT_RATE*.5){tiltEndT+=dt;if(tiltEndT>=.1){tilting=false;tiltHold=now+250}}else tiltEndT=0}}
-  if(!walkOn&&(tilting||now<tiltHold)){
+  strafeStep(latA,now,dt,fr);
+  if(!walkOn&&(tilting||now<tiltHold||strafeOn)){
     const undo=g=>{if(g&&g.base!=null&&g.t<.6){moveDue-=moveDone+moveDue-g.base;coastV=0;portalV=0;return true}return false};
     if(push&&!walkMode&&undo(push))push=null;if(pull&&undo(pull))pull=null;
     if(!push){pull=null;aS=0;easeT=0;lastEnd=now;return}}
@@ -654,7 +656,7 @@ function onMotionCore(e){
        walkV+=(tgt-walkV)*(1-Math.exp(-dt/(walkDir<0?BACK_RAMP:.4)));push=null;pull=null;portalV=walkV*walkDir;moveDue+=walkV*walkDir*PORTAL_GAIN*dt;
        if(!turning)eVwalk+=(eV-eVwalk)*.002;return}}
    // start: a real speed-up that's still going after a third of a second (a step's wobble reverses sooner)
-   else if(!turning&&stepping&&walkT>=.3&&push&&push.t>=.35&&push.v>.15&&aS>.05){
+   else if(!turning&&!strafeOn&&stepping&&walkT>=.3&&push&&push.t>=.35&&push.v>.15&&aS>.05){
      walkOn=true;walkDir=1;walkV=push.v;walkBase=Math.max(push.v,cruiseV*.8);eVref=eV;walkTm=0;if(push.v>.3)cruiseV+=(push.v-cruiseV)*.3;
      push=null;pull=null;portalV=walkV;moveDue+=walkV*PORTAL_GAIN*dt;return}
    // walking backward: starts from standing still, with a real backward speed-up that's still going after a third of a second,
@@ -703,6 +705,37 @@ function onMotionCore(e){
   else{pull=g;coastV=0;   // pulling toward you moves you back, but only if the phone was held still just before: the slowing at the end of
     // a push or a step, stopping after walking, and the arc of turning all come straight out of movement, never from rest
     g.move=now-stillAt<REST_GAP&&stillAt>lastEnd;if(g.move){portalV=v*BACK_PULL_GAIN;moveDue+=v*PORTAL_GAIN*BACK_PULL_GAIN*dt}}}
+// ---- strafing: moving the phone straight left or right ----
+// A quick sideways shift from standing slides you that way (scaled like a push). Sideways shift plus footsteps = strafing, which
+// carries on while you keep stepping and stops when the steps stop. Ignored while you turn, roll the phone, or walk forward/back
+// (turning swings the phone sideways in an arc, rolling swings it too, and walking sways the body left and right every step).
+const SIDE_MIN=.6,STRAFE_K=.75;   // a sideways speed-up of 0.6 m/s² starts one; strafing goes at 75% of your forward pace
+function strafeStep(la,now,dt,fr){
+  latS+=(la-latS)*(1-Math.exp(-dt/.08));
+  {const re=fr?Math.asin(Math.max(-1,Math.min(1,fr.R[2][0]))):null;   // how far the phone is rolled to one side
+   if(re!=null&&rollEl!=null)rollRate+=(Math.min(10,Math.abs(re-rollEl)/Math.max(.004,dt))-rollRate)*(1-Math.exp(-dt/.04));rollEl=re;
+   if(rollRate>TILT_RATE){rolling=true}else if(rolling&&rollRate<TILT_RATE*.5){rolling=false;rollHold=now+250}}
+  const stepping=eV>Math.max(.3,eVwalk*.45)&&lullT<.1,blocked=turning||tilting||rolling||now<rollHold||now<tiltHold;
+  const undo=()=>{if(side&&side.t<.6)moveDueS-=moveDoneS+moveDueS-side.base;side=null};
+  if(walkOn){if(side)undo();if(strafeOn){strafeOn=false;sideRest=now+400}return}   // walking forward or back: no strafing
+  if(strafeOn){
+    if(!stepping){strafeOn=false;sideEnd=now;sideRest=now+400;return}
+    strafeV+=(strafeBase-strafeV)*(1-Math.exp(-dt/.25));moveDueS+=strafeDir*strafeV*PORTAL_GAIN*dt;return}
+  if(side){
+    if(blocked){undo();sideRest=now+250;return}
+    side.v+=la*dt;side.t+=dt;side.peak=Math.max(side.peak,Math.abs(side.v));
+    if(side.v*side.dir>0)moveDueS+=side.v*PORTAL_GAIN*dt;
+    // footsteps going sideways: strafing
+    if(stepping&&walkT>=.3&&side.t>=.35&&side.v*side.dir>.12&&latS*side.dir>.05){strafeOn=true;strafeDir=side.dir;strafeV=Math.abs(side.v);strafeBase=Math.max(strafeV,cruiseV*STRAFE_K);side=null;return}
+    if(side.v*side.dir<=side.peak*.12||side.t>1.2||(side.t>.3&&stillF>=STOP_STILL)){side=null;sideEnd=now;sideRest=now+300}   // over: its own slowing-down is ignored for a moment
+    return}
+  if(blocked||now<sideRest){sideEase=0;return}
+  // start: clearly sideways (well more than forward/back), from the phone having been held still just before:
+  // a sharp shift, or a gentle sideways speed-up kept up for a fifth of a second (how a sideways step usually begins)
+  const clear=Math.abs(latS)>1.5*Math.abs(aS)&&stillAt>sideEnd&&!push&&!pull;
+  if(clear&&Math.abs(latS)>.3&&(sideEase===0||Math.sign(latS)==Math.sign(sideEase))){sideEase+=Math.sign(latS)*dt;sideEaseV+=la*dt}else{sideEase=0;sideEaseV=0}
+  if(clear&&Math.abs(latS)>SIDE_MIN&&now-stillAt<REST_GAP){side={v:latS*.12,t:0,dir:Math.sign(latS),peak:Math.abs(latS*.12),base:moveDoneS+moveDueS};sideEase=0;sideEaseV=0}
+  else if(clear&&Math.abs(sideEase)>=.2&&now-stillAt<REST_GAP+400){side={v:sideEaseV,t:Math.abs(sideEase),dir:Math.sign(sideEase),peak:Math.abs(sideEaseV),base:moveDoneS+moveDueS};sideEase=0;sideEaseV=0}}
 // ---- sensor readout: tap the bottom-left corner 3 times quickly to show/hide (for checking other phones) ----
 const sensBox=document.createElement('div');sensBox.style.cssText='position:fixed;left:6px;bottom:18px;z-index:100;background:rgba(0,0,0,.8);color:#8fe;font:11px/1.35 monospace;padding:6px 8px;border:1px solid #2a6;border-radius:4px;white-space:pre;pointer-events:none;display:none';
 document.body.appendChild(sensBox);
@@ -1005,7 +1038,8 @@ function update(dt){
   let f=(keys.ArrowUp||keys.w||keys.W?1:0)-(keys.ArrowDown||keys.s||keys.S?1:0);
   let s=(keys['.']||keys.d||keys.D?1:0)-(keys[',']||keys.a||keys.A?1:0);
   if(f){const kk=Math.exp(-dt*12);mapOX*=kk;mapOY*=kk;if(Math.abs(mapOX)+Math.abs(mapOY)<.15)mapOX=mapOY=0}   // walking forward/back recentres the map
-  if(moveDue!=0){if(busy)moveDue=0;else{moveDone+=moveDue;momX+=dx*moveDue;momY+=dy*moveDue;moveDue=0}}   // phone movement owed since the last redraw, in the direction you were facing
+  if(moveDue!=0){if(busy)moveDue=0;else{moveDone+=moveDue;momX+=dx*moveDue;momY+=dy*moveDue;moveDue=0}}
+  if(moveDueS!=0){if(busy)moveDueS=0;else{moveDoneS+=moveDueS;momX+=-dy*moveDueS;momY+=dx*moveDueS;moveDueS=0}}   // sideways: to your right is +   // phone movement owed since the last redraw, in the direction you were facing
   if(momX||momY){if(busy){momX=momY=0}else{const k=1-Math.exp(-dt/MOM_T),mx=momX*k,my=momY*k,ox=px,oy=py;momX-=mx;momY-=my;tryMove(mx,my);walk+=Math.hypot(px-ox,py-oy)*5;
     if(Math.abs(momX)+Math.abs(momY)<1e-5)momX=momY=0}}   // momentum: it comes out over a moment, in the world direction it was going
   {const l=Math.hypot(f,s)||1;velF=ramp(velF,f/l,dt);velS=ramp(velS,s/l,dt)}
@@ -1533,14 +1567,14 @@ for(const b of dbgEl.querySelectorAll('.hold')){b.style.cssText+=';flex:1;paddin
   b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);b.addEventListener('pointercancel',off);b.addEventListener('pointerleave',off);b.oncontextmenu=e=>e.preventDefault()}
 const dbgCv=dbgEl.querySelector('#dbgCv'),dbgMsg=dbgEl.querySelector('#dbgMsg');
 function openDbg(){introMusicFade();if(!tiltOn&&!tiltSeen&&matchMedia('(pointer:coarse)').matches)enableTilt();
-  dbgDist=0;moveDue=0;push=pull=null;ov.hidden=true;
+  dbgDist=0;dbgSide=0;moveDue=0;moveDueS=0;push=pull=null;side=null;strafeOn=false;ov.hidden=true;
   if(!calDone&&matchMedia('(pointer:coarse)').matches){calNext='dbg';state='cal';cal={t:0,win:[],hold:0,doneT:-1};return}
   state='dbg';dbgEl.hidden=false}
 dbgEl.querySelector('#dbgClose').onclick=()=>{dbgEl.hidden=true;state='title';ov.hidden=false;push=pull=null;moveDue=0;portalV=0;goText()};
 dbgEl.querySelector('#dbgZero').onclick=()=>{dbgDist=0};
 dbgEl.querySelector('#dbgCopy').onclick=()=>{
-  const t0=DLOG.length?DLOG[0][0]:0,rows=['t_s,fwd_accel,smoothed,bounce,shake,turn_rad_s,speed,state(0 none 1 push 2 pull 3 settle 4 turn 5 pullIgnored 6 walk 7 walkBack 8 tilt),walking,offset,pace,actual(1 fwd -1 back)'];
-  for(let i=0;i<DLOG.length;i+=2){const r=DLOG[i];rows.push([((r[0]-t0)/1000).toFixed(2),r[1].toFixed(2),r[2].toFixed(2),r[3].toFixed(2),r[4].toFixed(2),r[5].toFixed(2),r[6].toFixed(2),r[7],r[8],r[9].toFixed(2),r[10].toFixed(2),r[11]||0].join(','))}
+  const t0=DLOG.length?DLOG[0][0]:0,rows=['t_s,fwd_accel,smoothed,bounce,shake,turn_rad_s,speed,state(0 none 1 push 2 pull 3 settle 4 turn 5 pullIgnored 6 walk 7 walkBack 8 tilt 9 sideShift 10 strafe),walking,offset,pace,actual(1 fwd -1 back),side_accel,side_speed'];
+  for(let i=0;i<DLOG.length;i+=2){const r=DLOG[i];rows.push([((r[0]-t0)/1000).toFixed(2),r[1].toFixed(2),r[2].toFixed(2),r[3].toFixed(2),r[4].toFixed(2),r[5].toFixed(2),r[6].toFixed(2),r[7],r[8],r[9].toFixed(2),r[10].toFixed(2),r[11]||0,(r[12]||0).toFixed(2),(r[13]||0).toFixed(2)].join(','))}
   const txt=`Eidola motion log ${new Date().toISOString()} ${navigator.userAgent}\n`+rows.join('\n');
   const done=ok=>{dbgMsg.textContent=ok?`Copied ${rows.length-1} readings (last ~${((DLOG.length?DLOG[DLOG.length-1][0]-t0:0)/1000).toFixed(0)} s). Paste it into the chat.`:'Could not copy automatically.'};
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(()=>done(true),()=>fallback());else fallback();
@@ -1550,7 +1584,7 @@ function drawDbg(){if(dbgEl.hidden)return;
   const dpr=Math.min(2,devicePixelRatio||1),Wc=dbgCv.clientWidth,Hc=dbgCv.clientHeight;if(!Wc||!Hc)return;
   if(dbgCv.width!=Wc*dpr||dbgCv.height!=Hc*dpr){dbgCv.width=Wc*dpr;dbgCv.height=Hc*dpr}
   const g=dbgCv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,Wc,Hc);g.font='11px monospace';
-  moveDone+=moveDue;dbgDist+=moveDue*FT;moveDue=0;   // what you would have moved in the game
+  moveDone+=moveDue;dbgDist+=moveDue*FT;moveDue=0;moveDoneS+=moveDueS;dbgSide+=moveDueS*FT;moveDueS=0;   // what you would have moved in the game
   const now=performance.now(),SPAN=6000,mW=Math.max(46,Wc*.13),cw=Wc-mW-14,x0=6;
   const tx=t=>x0+cw*(1-(now-t)/SPAN),data=DLOG.filter(r=>now-r[0]<=SPAN);
   const strips=[{h:.3,lo:-4,hi:4,name:'forward accel (m/s²): red raw, orange smoothed',lines:[[1,'rgba(255,90,90,.7)',1],[2,'#ffa640',2]],zero:true},
@@ -1560,7 +1594,7 @@ function drawDbg(){if(dbgEl.hidden)return;
   for(const st of strips){const sh=avail*st.h-14,yy=y+14;g.fillStyle='#8ab';g.fillText(st.name,x0,y+10);
     g.strokeStyle='#1d2a33';g.strokeRect(x0,yy,cw,sh);const Y=v=>yy+sh*(1-(v-st.lo)/(st.hi-st.lo));
     if(st.zero){g.strokeStyle='#2c3e4a';g.beginPath();g.moveTo(x0,Y(0));g.lineTo(x0+cw,Y(0));g.stroke()}
-    if(st.band){for(const r of data){const c=['#0000','#e33','#39f','#777','#fd3','#246','#3d7','#3ad','#c6f'][r[7]];if(r[7]){g.fillStyle=c;g.fillRect(tx(r[0]),yy+sh-6,2,6)}if(r[8]){g.fillStyle='#4dff8a';g.fillRect(tx(r[0]),yy+sh-9,2,2)}if(r[11]){g.fillStyle=r[11]>0?'#f44':'#4af';g.fillRect(tx(r[0]),yy+2,2,5)}}}
+    if(st.band){for(const r of data){const c=['#0000','#e33','#39f','#777','#fd3','#246','#3d7','#3ad','#c6f','#f90','#fc0'][r[7]];if(r[7]){g.fillStyle=c;g.fillRect(tx(r[0]),yy+sh-6,2,6)}if(r[8]){g.fillStyle='#4dff8a';g.fillRect(tx(r[0]),yy+sh-9,2,2)}if(r[11]){g.fillStyle=r[11]>0?'#f44':'#4af';g.fillRect(tx(r[0]),yy+2,2,5)}}}
     for(const[k,c,w,sc]of st.lines){g.strokeStyle=c;g.lineWidth=w;g.beginPath();let first=true;
       for(const r of data){const v=Math.max(st.lo,Math.min(st.hi,r[k]*(sc||1))),X=tx(r[0]),YY=Y(v);if(first){g.moveTo(X,YY);first=false}else g.lineTo(X,YY)}g.stroke()}
     g.lineWidth=1;y+=avail*st.h+6}
@@ -1570,7 +1604,7 @@ function drawDbg(){if(dbgEl.hidden)return;
   else if(v<0){const k=Math.min(1,-v/.6);g.fillStyle='#29f';g.fillRect(mx+2,mid,mW-4,(my+mh-2-mid)*k)}
   g.strokeStyle='#888';g.beginPath();g.moveTo(mx,mid);g.lineTo(mx+mW,mid);g.stroke();
   const last=DLOG[DLOG.length-1]||[];g.fillStyle='#cfe';
-  const lines=[`speed`,`${v.toFixed(2)}`,'',`moved`,`${dbgDist.toFixed(1)} ft`,'',`walking`,walkT>.4?'YES':'no','',`state`,['—','push','pull','settle','TURN','pull×','WALK','BACK','TILT'][last[7]||0],'',`pace`,cruiseV.toFixed(2),`offset`,fBias.toFixed(2),'',`${sens.rM.toFixed(0)} Hz`,calDone?'scanned':'not scanned',stepsCal?'steps:':'no steps',stepsCal?`b${stepsCal.bounce.toFixed(2)} p${stepsCal.pace.toFixed(2)}`:''];
+  const lines=[`speed`,`${v.toFixed(2)}`,'',`moved`,`${dbgDist.toFixed(1)} ft`,`side ${dbgSide>=0?'R':'L'} ${Math.abs(dbgSide).toFixed(1)} ft`,'',`walking`,walkT>.4?'YES':'no','',`state`,['—','push','pull','settle','TURN','pull×','WALK','BACK','TILT','side','STRAFE'][last[7]||0],'',`pace`,cruiseV.toFixed(2),`offset`,fBias.toFixed(2),'',`${sens.rM.toFixed(0)} Hz`,calDone?'scanned':'not scanned',stepsCal?'steps:':'no steps',stepsCal?`b${stepsCal.bounce.toFixed(2)} p${stepsCal.pace.toFixed(2)}`:''];
   lines.forEach((t,i)=>g.fillText(t,mx,my+mh+14+i*12))}
 
 const edEl=document.getElementById('ed'),edCv=document.getElementById('edCv'),eg=edCv.getContext('2d'),edWrap=document.getElementById('edWrap');
@@ -1736,7 +1770,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v144</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v145</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
