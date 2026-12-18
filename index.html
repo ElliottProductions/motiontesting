@@ -198,6 +198,9 @@ const BUSH_W=256,BUSH_H=160;let BUSH=null;
   const f=new Uint32Array(a.length);for(let y=0;y<BUSH_H;y++)for(let x=0;x<BUSH_W;x++)f[y*BUSH_W+x]=a[y*BUSH_W+BUSH_W-1-x];BUSH=[a,f]};im.src='bush.png'}
 // the radio (the song's source): 200x225 with soft transparency at the bottom, as if half sunk in the sand
 const RAD_W=200,RAD_H=225;let RADIO=null;
+const RAD2_W=240,RAD2_H=117;let RADIO2=null;   // the radio it turns into once the box starts rising
+{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=RAD2_W;c.height=RAD2_H;const g=c.getContext('2d');g.drawImage(im,0,0,RAD2_W,RAD2_H);
+  RADIO2=new Uint32Array(g.getImageData(0,0,RAD2_W,RAD2_H).data.buffer).slice()};im.src='radio2.png'}
 // the robot: lying dormant (0), standing up (1-3), standing facing you (4), standing turned to your left (5; mirrored for your right)
 // sizes in squares, matched by the width of its head (~1.3 ft) in every picture: ~2 ft tall lying down, ~4 ft standing; hc: where the head's middle is across the picture
 const ROBF=[['robot.png',320,126,.421,.166,.598],['robot1.png',320,198,.417,.258,.402],['robot2.png',212,200,.313,.295,.508],['robot3.png',128,200,.201,.314,.58],['robot4.png',111,200,.183,.328,.518],['robotL.png',110,200,.178,.323,.553]]
@@ -207,7 +210,7 @@ const ROBOT_IMG=ROBF[0].img,ROB_W=320,ROB_H=126;
 const ROB_WAKE=2.5,ROB_FRAME_T=.55,ROB_TURN=1.2;   // wakes when you're within 30 ft and it's in view; each stand-up picture shows ~0.55 s; turns at ~70°/s
 // Once up, it chases you: along the shortest way through the corridors (so it comes round corners), turning to face where it's going.
 // If it reaches you: the screen flashes red and it backs off slowly for a second (still facing you), then comes again.
-const ROB_SPEED=.35,ROB_BACK=.15,ROB_BACK_T=1,ROB_R=.18,ROB_HIT=.42;   // 4.2 ft/s (a bit under a walk, so you can get away), backs off at 1.8 ft/s
+const ROB_SPEED=30/12,ROB_ACCEL_T=1,ROB_STEER=5,ROB_BACK=.15,ROB_BACK_T=1,ROB_R=.18,ROB_HIT=.42;   // top speed 30 ft/s, reached in 1 s; steers fast enough for the corridors; backs off at 1.8 ft/s
 let robDist=null,robDistAt=-1,hurt=0;
 function robField(){const c=(py|0)*N+(px|0);if(c==robDistAt&&robDist)return;robDistAt=c;   // steps from every square to yours
   robDist=new Int32Array(N*N).fill(-1);const q=[c];robDist[c]=0;
@@ -223,7 +226,7 @@ function robotsStep(dt){hurt=Math.max(0,hurt-dt*1.6);let rf=false;
   if(r.back>0){r.back-=dt;   // backing off: facing you, moving away
     let df=toYou-r.face;df=Math.atan2(Math.sin(df),Math.cos(df));r.face+=Math.sign(df)*Math.min(Math.abs(df),ROB_TURN*dt);
     robMove(r,-Math.cos(toYou)*ROB_BACK*dt,-Math.sin(toYou)*ROB_BACK*dt);continue}
-  if(d<ROB_HIT){hurt=1;r.back=ROB_BACK_T;continue}   // bump
+  if(d<ROB_HIT){hurt=1;r.back=ROB_BACK_T;r.v=0;continue}   // bump: stops dead, then backs off
   // where to head: straight at you if you're in its square or the next, else to the neighbouring square that's a step closer to you
   if(!rf){robField();rf=true}
   let tx=px,ty=py;const ci=(r.y|0)*N+(r.x|0),cd=robDist[ci];
@@ -231,8 +234,12 @@ function robotsStep(dt){hurt=Math.max(0,hurt-dt*1.6);let rf=false;
       if(nx>=0&&ny>=0&&nx<N&&ny<N&&robDist[j]>=0&&robDist[j]<cd&&(!best||robDist[j]<best[2]))best=[nx+.5,ny+.5,robDist[j]]}
     if(best){tx=best[0];ty=best[1]}}
   const want=Math.atan2(ty-r.y,tx-r.x);let df=want-r.face;df=Math.atan2(Math.sin(df),Math.cos(df));
-  r.face+=Math.sign(df)*Math.min(Math.abs(df),ROB_TURN*1.6*dt);
-  if(Math.abs(df)<.7&&cd!==-1){const v=ROB_SPEED*(1-Math.abs(df)/.7*.6)*dt;robMove(r,Math.cos(r.face)*v,Math.sin(r.face)*v)}}}
+  r.face+=Math.sign(df)*Math.min(Math.abs(df),ROB_STEER*dt);
+  // speed: builds up to the top over 1 s; turning only takes the edge off it (at most 20% slower, in a sharp turn)
+  const top=cd===-1?0:ROB_SPEED*(1-.2*Math.min(1,Math.abs(df)/1.2));r.v=r.v||0;
+  r.v=r.v<top?Math.min(top,r.v+ROB_SPEED/ROB_ACCEL_T*dt):Math.max(top,r.v-ROB_SPEED/ROB_ACCEL_T*2*dt);
+  if(r.v>0){const ox=r.x,oy=r.y;robMove(r,Math.cos(r.face)*r.v*dt,Math.sin(r.face)*r.v*dt);
+    const moved=Math.hypot(r.x-ox,r.y-oy)/dt;if(moved<r.v*.5)r.v=Math.max(moved,r.v*.5)}}}   // pressed against a wall: loses speed
 {const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=RAD_W;c.height=RAD_H;const g=c.getContext('2d');g.drawImage(im,0,0);
   RADIO=new Uint32Array(g.getImageData(0,0,RAD_W,RAD_H).data.buffer).slice()};im.src='radio.png'}
 // sand: rippled, speckled 256px tile
@@ -922,7 +929,7 @@ function boxStep(dt){sandStep(dt);
       const rx=Math.floor(sb.x),ry=Math.floor(sb.y),opts=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]].filter(([a,b])=>rx+a>1&&ry+b>1&&rx+a<N-2&&ry+b<N-2);
       const [ox,oy]=opts[Math.random()*opts.length|0],cx=rx+ox,cy=ry+oy,vx=px-(cx+.5),vy=py-(cy+.5);
       const dx=Math.abs(vx)>=Math.abs(vy)?Math.sign(vx)||1:0,dy=dx?0:Math.sign(vy)||1;   // doors toward you
-      box={x:cx,y:cy,dx,dy,h:0,open:0,ph:'rise',t:0};sfxRumble(BOX_RISE+.3,.8)}}
+      box={x:cx,y:cy,dx,dy,h:0,open:0,ph:'rise',t:0};sfxRumble(BOX_RISE+.3,.8);setTimeout(()=>{if(sb&&inDesert){sb.alt=true;sb.hq=sb.wq*RAD2_H/RAD2_W}},500)}}   // half a second into the rumble: the radio changes
   // anyone standing where it comes up gets shoved off that square
   if(box&&box.ph=='rise'){const m=.3,lx=px-box.x,ly=py-box.y;
     if(lx>-m&&lx<1+m&&ly>-m&&ly<1+m){const d=[lx+m,1+m-lx,ly+m,1+m-ly],k=d.indexOf(Math.min(...d)),st=Math.min(d[k],3*dt);
@@ -1187,7 +1194,7 @@ function render(now){
   const inv=1/(pX*dY-dX*pY);
   const list=sprites.map(s=>{const sx=s.x-px,sy=s.y-py;return{s,tx:inv*(dY*sx-dX*sy),ty:inv*(-pY*sx+pX*sy)}}).filter(o=>o.ty>.1).sort((a,b)=>b.ty-a.ty);
   for(const o of list){
-    if(o.s.t=='radio'||o.s.t=='robot'){const rb=o.s.t=='robot';let TX=RADIO,TW=RAD_W,TH=RAD_H,wq=o.s.wq,hq=o.s.hq,hc=.5,flip=false;
+    if(o.s.t=='radio'||o.s.t=='robot'){const rb=o.s.t=='robot';let TX=o.s.alt&&RADIO2?RADIO2:RADIO,TW=o.s.alt&&RADIO2?RAD2_W:RAD_W,TH=o.s.alt&&RADIO2?RAD2_H:RAD_H,wq=o.s.wq,hq=o.s.hq,hc=.5,flip=false;
       if(rb){let fi=Math.min(4,Math.floor(o.s.st));
         if(fi==4){const fx=Math.cos(o.s.face),fy=Math.sin(o.s.face),vx=px-o.s.x,vy=py-o.s.y,vl=Math.hypot(vx,vy)||1;   // which way it faces, as you see it
           if((fx*vx+fy*vy)/vl<Math.cos(.45)){fi=5;flip=(fx*-dY+fy*dX)>0}}   // turned away from you: the turning picture, mirrored if it's turned to your right
@@ -1407,7 +1414,7 @@ function loadFloor(f){
   sprites=(f.lamps||[]).filter(([x,y])=>map[y]?.[x]===0).map(([x,y])=>({x:x+.5,y:y+.5,t:'lamp'}));
   const ppl=(f.people||[]).filter(([x,y,b])=>map[y]?.[x]===0&&b>=1&&b<=5).slice(0,5);
   for(const[x,y,b]of ppl)sprites.push({x:x+.5,y:y+.5,t:'body',badge:true,bi:b-1});
-  for(const[x,y]of(f.robots||[]))if(map[y]?.[x]===0)sprites.push({x:x+.5,y:y+.5,t:'robot',st:0,back:0,face:Math.random()*Math.PI*2});robDist=null;robDistAt=-1;
+  for(const[x,y]of(f.robots||[]))if(map[y]?.[x]===0)sprites.push({x:x+.5,y:y+.5,t:'robot',st:0,back:0,v:0,face:Math.random()*Math.PI*2});robDist=null;robDistAt=-1;
   total=ppl.length;got=0;
   screens=(f.screens||[]).filter(([x,y])=>map[y]?.[x]===0).map(([x,y,v])=>({x:x+.5,y:y+.5,nx:v?0:1,ny:v?1:0}));
   seen=new Uint8Array(N*N);mapOX=mapOY=0;badgeT=-1;
@@ -1632,7 +1639,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v126</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v127</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
