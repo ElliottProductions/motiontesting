@@ -566,7 +566,7 @@ function setTilt(on,msg){tiltOn=on;lastHead=null;tiltBtn.setAttribute('aria-pres
 // scaled up (a ~25 cm push ≈ 2.5 ft) and stops the instant the phone stops. Between pushes nothing is tracked, so
 // nothing can drift. Pulling the phone toward you from a still start moves you back the same way. Movement is measured along the floor in the
 // direction you're facing, whatever the phone's tilt.
-const TILT_RATE=1.1,PUSH_MIN=.8,EASE_MIN=.25,EASE_HOLD=.12,SMOOTH_T=.15,STILL_E=.35,STILL_T=.3,PUSH_MAX_T=60,TURN_RATE=1,PULL_MAX_T=1,PULL_MOVE_MAX_T=1.5,REST_T=.2,REST_GAP=500,STOP_STILL=.12,TAPER_T=.12,TURN_SLOW_T=Infinity,FWD_OVER_T=.25,BIAS_T=6,PORTAL_GAIN=(2.5/12)/.25;   // quick-push start (m/s²), gentle-start level (m/s², smoothed) held for EASE_HOLD s, smoothing (s), turning faster than
+const BACK_K=.95,BACK_RAMP=.15,BACK_PULL_GAIN=1.6,TILT_RATE=1.1,PUSH_MIN=.8,EASE_MIN=.25,EASE_HOLD=.12,SMOOTH_T=.15,STILL_E=.35,STILL_T=.3,PUSH_MAX_T=60,TURN_RATE=1,PULL_MAX_T=1,PULL_MOVE_MAX_T=1.5,REST_T=.2,REST_GAP=500,STOP_STILL=.12,TAPER_T=.12,TURN_SLOW_T=Infinity,FWD_OVER_T=.25,BIAS_T=6,PORTAL_GAIN=(2.5/12)/.25;   // quick-push start (m/s²), gentle-start level (m/s², smoothed) held for EASE_HOLD s, smoothing (s), turning faster than
 // TURN_RATE rad/s (~57°/s) pauses motion reading, pulls last at most PULL_MAX_T s (PULL_MOVE_MAX_T for a pull that moves you),
 // a pull moves you back only if the phone was held still REST_T s within REST_GAP ms before it started,
 // 'phone is still' = all-direction movement under STILL_E m/s² for STILL_T s (walking's bounce keeps it above), safety limit (s), squares per metre of phone travel
@@ -649,9 +649,9 @@ function onMotionCore(e){
        // walking backward, then a strong forward push that keeps going (far beyond a backward step's wobble): you've switched to walking forward
        if(walkDir<0){flipT=aS>.8&&!turning?flipT+dt:0;if(flipT>=.2){walkDir=1;flipT=0;walkV=Math.max(.15,Math.min(walkV,.3));walkBase=cruiseV*.8;eVref=eV;walkTm=0}}else flipT=0;
        // walking forward, then a strong backward pull that keeps going (well past slowing down), with no sharp turn just before: now walking backward
-       if(walkDir>0){bInT=bE<-.6&&!turning&&turnRate<.6&&now-bigTurnAt>1000?bInT+dt:0;if(bInT>=.35){walkDir=-1;bInT=0;walkV=.15;walkBase=cruiseV*.6;eVref=eV;walkTm=0}}else bInT=0;
+       if(walkDir>0){bInT=bE<-.6&&!turning&&turnRate<.6&&now-bigTurnAt>1000?bInT+dt:0;if(bInT>=.35){walkDir=-1;bInT=0;walkV=.35;walkBase=cruiseV*BACK_K;eVref=eV;walkTm=0}}else bInT=0;
        const tgt=walkBase*Math.max(.5,Math.min(1.5,Math.sqrt(eV/Math.max(.2,eVref))))*(turning?.75:1)*(aS*walkDir<-.5?.3:1);   // braking hard: ease right down (but keep walking if the steps go on)
-       walkV+=(tgt-walkV)*(1-Math.exp(-dt/.4));push=null;pull=null;portalV=walkV*walkDir;moveDue+=walkV*walkDir*PORTAL_GAIN*dt;
+       walkV+=(tgt-walkV)*(1-Math.exp(-dt/(walkDir<0?BACK_RAMP:.4)));push=null;pull=null;portalV=walkV*walkDir;moveDue+=walkV*walkDir*PORTAL_GAIN*dt;
        if(!turning)eVwalk+=(eV-eVwalk)*.002;return}}
    // start: a real speed-up that's still going after a third of a second (a step's wobble reverses sooner)
    else if(!turning&&stepping&&walkT>=.3&&push&&push.t>=.35&&push.v>.15&&aS>.05){
@@ -660,10 +660,10 @@ function onMotionCore(e){
    // walking backward: starts from standing still, with a real backward speed-up that's still going after a third of a second,
    // plus footsteps (so the braking at the end of a forward walk can't turn into a backward walk). Slower than forward.
    else if(!turning&&stepping&&walkT>=.3&&pull&&pull.move&&pull.t>=.35&&pull.v<-.15&&aS<-.05&&now-walkEndAt>1500){
-     walkOn=true;walkDir=-1;walkV=-pull.v;walkBase=Math.min(cruiseV*.7,Math.max(-pull.v,cruiseV*.5));eVref=eV;walkTm=0;
+     walkOn=true;walkDir=-1;walkV=Math.max(-pull.v,.35);walkBase=Math.max(-pull.v,cruiseV*BACK_K);eVref=eV;walkTm=0;
      push=null;pull=null;portalV=-walkV;moveDue-=walkV*PORTAL_GAIN*dt;return}
    // straight from a forward walk (or standing) into walking backward: the backward pull keeps going for half a second, with steps
-   else if(!turning&&stepping&&bOutT>=.5){walkOn=true;walkDir=-1;walkV=.15;walkBase=cruiseV*.6;eVref=eV;walkTm=0;bOutT=0;
+   else if(!turning&&stepping&&bOutT>=.5){walkOn=true;walkDir=-1;walkV=.35;walkBase=cruiseV*BACK_K;eVref=eV;walkTm=0;bOutT=0;
      push=null;pull=null;portalV=-walkV;moveDue-=walkV*PORTAL_GAIN*dt;return}
    // still stepping just after a walk ended (a missed beat, slowing down): carry straight on the same way, no new speed-up needed
    else if(!turning&&stepping&&walkT>=.2&&now-walkEndAt<1500&&walkBase>0&&bOutT<.2){walkOn=true;walkV=Math.max(walkDir>0?coastV:0,walkV*.6);pull=null;push=null;walkTm=1;portalV=walkV*walkDir;moveDue+=walkV*walkDir*PORTAL_GAIN*dt;return}}
@@ -686,7 +686,7 @@ function onMotionCore(e){
       coastV=Math.max(0,push.v);portalV=push.v;moveDue+=push.v*PORTAL_GAIN*dt}return}
   if(coastV>0&&!pull)coast();   // phone looks still: hold position while that's confirmed   // distance builds up per sensor reading, not per screen redraw
   if(pull){if(follow(pull)){const real=!pull.ghost&&pull.peak>.15;pull=null;portalV=0;ended(real)}
-    else if(pull.move){portalV=pull.v;moveDue+=pull.v*PORTAL_GAIN*dt;return}
+    else if(pull.move){portalV=pull.v*BACK_PULL_GAIN;moveDue+=pull.v*PORTAL_GAIN*BACK_PULL_GAIN*dt;return}
     else if(!pull.ghost&&pull.t>FWD_OVER_T&&(a>PUSH_MIN||easeT>=EASE_HOLD)){pull=null;lastEnd=now-(easeT+SMOOTH_T)*1000}   // backward motion never cancels a step forward: drop it, start fresh below
     else return}   // a pull: tracked to its end so its stop can't count as a push; moves you back only if it started from rest
   if(!push&&walkMode){pull=null;push={v:cruiseV*.6,t:.6,dir:1,peak:cruiseV*.6,eMax:eS};coastV=push.v;return}   // walking but nothing moving you: start walking   // walking but nothing moving you: start walking
@@ -702,7 +702,7 @@ function onMotionCore(e){
   if(dir>0){push=g;portalV=v;moveDue+=v*PORTAL_GAIN*dt}
   else{pull=g;coastV=0;   // pulling toward you moves you back, but only if the phone was held still just before: the slowing at the end of
     // a push or a step, stopping after walking, and the arc of turning all come straight out of movement, never from rest
-    g.move=now-stillAt<REST_GAP&&stillAt>lastEnd;if(g.move){portalV=v;moveDue+=v*PORTAL_GAIN*dt}}}
+    g.move=now-stillAt<REST_GAP&&stillAt>lastEnd;if(g.move){portalV=v*BACK_PULL_GAIN;moveDue+=v*PORTAL_GAIN*BACK_PULL_GAIN*dt}}}
 // ---- sensor readout: tap the bottom-left corner 3 times quickly to show/hide (for checking other phones) ----
 const sensBox=document.createElement('div');sensBox.style.cssText='position:fixed;left:6px;bottom:18px;z-index:100;background:rgba(0,0,0,.8);color:#8fe;font:11px/1.35 monospace;padding:6px 8px;border:1px solid #2a6;border-radius:4px;white-space:pre;pointer-events:none;display:none';
 document.body.appendChild(sensBox);
@@ -1731,7 +1731,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v142</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v143</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
