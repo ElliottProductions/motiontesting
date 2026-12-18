@@ -308,7 +308,7 @@ fetch('screen.mp4').then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>{vid.src
 // ---------- the desert song (played from the bush, then from the box) ----------
 // decoded straight into the sound engine (iPhones don't reliably play several audio/video elements at once)
 let songHeld=false,sgL=null,sgR=null,songFade=1,songBuf=null,songNode=null,songData=fetch('song.mp3').then(r=>r.arrayBuffer()).catch(()=>null);
-const SONG_A=1.95,SONG_B=50.3,SONG_SILENT_FT=600,SONG_HELD_VOL=.32;   // play and loop only the music: skips the 2 s of silence at the start and the 2.7 s at the end
+const SONG_A=1.95,SONG_B=50.3,SONG_SILENT_FT=600,SONG_HELD_VOL=.6;   // play and loop only the music: skips the 2 s of silence at the start and the 2.7 s at the end
 let songLP=null;   // the song's muffler: closes down when the song is behind you
 function songStart(){if(!ac||!sgL||songNode)return;
   const go=()=>{if(songNode||!songHeld&&(!inDesert||desertDone))return;const n=ac.createBufferSource();n.buffer=songBuf;n.loop=true;n.loopStart=SONG_A;n.loopEnd=Math.min(SONG_B,songBuf.duration);n.connect(songLP||sgL);if(!songLP)n.connect(sgR);n.start(0,SONG_A);songNode=n};
@@ -320,12 +320,15 @@ const MUS_START=0;   // the song file is trimmed: its first second of silence is
 let musLastT=0;introMus.addEventListener('timeupdate',()=>{const t=introMus.currentTime;if(t+1<musLastT){introRestart();const c=document.querySelector('.crawlIn');if(c){c.style.animation='none';void c.offsetWidth;c.style.animation=''}}musLastT=t});   // song looped: start the text again with it
 introMus.preload='auto';introMus.setAttribute('playsinline','');
 let musAC=null,musG=null,musOn=false,musDirect=false;
-function introMusicStart(){if(musOn)return true;musOn=true;
+function introMusicStart(){introMus.loop=true;if(musOn)return true;musOn=true;
   if(musDirect){introMus.volume=1;introMus.currentTime=MUS_START;const p=introMus.play();if(p&&p.catch)p.catch(()=>{musOn=false});return false}
   try{if(!musAC){const AC=window.AudioContext||window.webkitAudioContext;musAC=new AC();musG=musAC.createGain();musG.gain.value=.9;
       musAC.createMediaElementSource(introMus).connect(musG);musG.connect(musAC.destination)}
     if(musAC.state=='suspended')musAC.resume();musG.gain.cancelScheduledValues(musAC.currentTime);musG.gain.setValueAtTime(.9,musAC.currentTime)}catch(e){}
   introMus.currentTime=MUS_START;const p=introMus.play();if(p&&p.catch)p.catch(()=>{musOn=false});return false}
+// starting the game: if the story song is still going, it plays on to its end (over calibration and the desert), then stops
+function introMusicFinish(){if(!musOn)return;introMus.loop=false}
+introMus.addEventListener('ended',()=>{if(!introMus.loop)musOn=false});
 function introMusicFade(){if(!musOn)return;musOn=false;
   if(musDirect){let v=1;const iv=setInterval(()=>{v-=.05;if(v<=0||musOn){clearInterval(iv);if(!musOn)introMus.pause();introMus.volume=1}else introMus.volume=v},90);return}
   try{const t=musAC.currentTime;musG.gain.cancelScheduledValues(t);musG.gain.setValueAtTime(musG.gain.value,t);musG.gain.linearRampToValueAtTime(0,t+1.8)}catch(e){}
@@ -378,14 +381,14 @@ function updateAudio(){
   if(humG)humG.gain.setTargetAtTime(state=='play'&&!inDesert?HUM:0,ac.currentTime,.25);   // steady hum everywhere in the data hall (no ducking near screens); none in the desert
   {let sl=0,sr=0;   // the song: one source, same loudness and left/right rules as a ceiling screen
    if(songHeld&&(state=='play'||state=='done')){sl=sr=SONG_HELD_VOL}   // in your hand: the same in both ears, wherever you are
-   else if(inDesert&&songAt&&state=='play'){const ft=Math.hypot(songAt.x-px,songAt.y-py,.2)*FT;
+   else if(songAt&&state=='play'){const ft=Math.hypot(songAt.x-px,songAt.y-py,.2)*FT;
      // close up: like a screen (8% at 55 ft); further out it keeps fading, to silence at 600 ft
      {const vol=(ft<=MAIN_FT?1-ft/MAIN_FT*.92:.08*Math.max(0,1-(ft-MAIN_FT)/(SONG_SILENT_FT-MAIN_FT))**2)*songFade,p=ft<3?0:Math.sin(Math.atan2(songAt.y-py,songAt.x-px)-ang);
        const pm=ft<=15?panMax(ft)/100:ft>=20?1:panMax(ft)/100+(1-panMax(ft)/100)*(ft-15)/5,R=.5+(pm-.5)*p,L=1-R,m=Math.max(L,R);sl=vol*L/m;sr=vol*R/m   /* open desert, no walls to bounce off: past 15 ft, a sound off to one side is in that ear only */}}
    if(sgL){const t=ac.currentTime;sgL.gain.setTargetAtTime(sl,t,.05);sgR.gain.setTargetAtTime(sr,t,.05)}
    // behind you: muffled (high notes rolled off), smoothly more so the further round it is; not when you're right next to it
    if(songLP&&songHeld)songLP.frequency.setTargetAtTime(18000,ac.currentTime,.08);
-   else if(songLP&&inDesert&&songAt){const ft=Math.hypot(songAt.x-px,songAt.y-py)*FT,bk=ft<3?0:(1-Math.cos(Math.atan2(songAt.y-py,songAt.x-px)-ang))/2*Math.min(1,(ft-3)/7);
+   else if(songLP&&songAt){const ft=Math.hypot(songAt.x-px,songAt.y-py)*FT,bk=ft<3?0:(1-Math.cos(Math.atan2(songAt.y-py,songAt.x-px)-ang))/2*Math.min(1,(ft-3)/7);
      songLP.frequency.setTargetAtTime(18000*Math.pow(900/18000,bk*bk),ac.currentTime,.08)}}
   const sum=Lt+Rt||1;hear={feet:near,n,vol:Math.max(Lt,Rt),L:Math.round(Lt/sum*100),R:Math.round(Rt/sum*100)}}
 function grabVideo(){if(vid.readyState>=2){try{vctx.drawImage(vid,0,0,VW,VH);vtex=new Uint32Array(vctx.getImageData(0,0,VW,VH).data.buffer)}catch(e){}}}
@@ -445,7 +448,7 @@ function buildDesert(){riseAt=0;
   const sb=far.length?far[Math.random()*far.length|0]:sprites.reduce((a,b)=>Math.hypot(b.x-px,b.y-py)>Math.hypot(a.x-px,a.y-py)?b:a);
   sb.song=true;sb.t='radio';sb.wq=.3;sb.hq=.3*RAD_H/RAD_W;sb.x=Math.floor(sb.x)+.5;sb.y=Math.floor(sb.y)+.5;songAt={x:sb.x,y:sb.y};
   seen=new Uint8Array(N*N);mapOX=mapOY=0;badgeT=-1;box=null;inDesert=true;t0=performance.now()}
-function build(){box=null;inDesert=false;
+function build(){box=null;inDesert=false;pocketT=-1;if(!songHeld){songStop();songAt=null;radioObj=null}
   {const plan=floorPlan(floor);if(plan&&loadFloor(plan))return}   // a floor you designed
   N=Math.min(19+floor*4,43)|1;
   map=Array.from({length:N},()=>new Uint8Array(N).fill(1));
@@ -785,7 +788,7 @@ view.addEventListener('pointerdown',e=>{if(state!='play')return;
   if(devAt&&phoneK>.9){const r=cv.getBoundingClientRect(),cx=(e.clientX-r.left)*W/r.width,cy=(e.clientY-r.top)*H/r.height,
       lx=(cx-devAt.X)/devAt.k,ly=(cy-devAt.Y)/devAt.k;
     if(lx>=28&&lx<=198&&ly>=175&&ly<=292){e.preventDefault();bigOn=!bigOn;return}}   // the button panel below the screen
-  if(inDesert){const r=cv.getBoundingClientRect();if(tryPickRadio((e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height)){e.preventDefault();return}}
+  {const r=cv.getBoundingClientRect();if(tryPickRadio((e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height)){e.preventDefault();return}}
   const p=phoneLocal(e);
   if(p){e.preventDefault();const now=performance.now();if(now-lastTap<320){mapOX=mapOY=0}lastTap=now;
     mapDrag={x:p.x,y:p.y};try{view.setPointerCapture(e.pointerId)}catch(_){}return}
@@ -820,7 +823,7 @@ function layout(){
   setRes(w,h,Math.round(w*.76))}
 let needLayout=false;addEventListener('resize',()=>{needLayout=true});addEventListener('orientationchange',()=>setTimeout(()=>{needLayout=true},250));
 cv.addEventListener('contextlost',()=>dstat.lost++);
-function start(){if(!ready||state=='cal')return;introMusicFade();const phone=matchMedia('(pointer:coarse)').matches;
+function start(){if(!ready||state=='cal')return;introMusicFinish();const phone=matchMedia('(pointer:coarse)').matches;
   if(state!='play'&&!tiltOn&&!tiltSeen&&phone)enableTilt();if(state=='done')floor++;
   if(state!='play'){if(floor==1&&!desertDone)buildDesert();else build();ov.hidden=true;pitch0=calDone?pitch0:null;pitch=0;mapFit={ok:false};   // after the scan, 'level' stays as upright
     if(phone&&!calDone){state='cal';cal={t:0,win:[],hold:0,doneT:-1}}else{state='play';t0=performance.now()}}
@@ -1044,7 +1047,7 @@ function arriveHall(){desertDone=true;grains=[];if(!songHeld)songStop();songFade
 const boxBusy=()=>box&&(box.ph=='closing'||box.ph=='ride'||box.ph=='still'||box.ph=='arrive'||(box.ph=='opening'&&!inDesert));
 function update(dt){
   boxStep(dt);
-  const busy=door.open||boxBusy(),run=keys.Shift?1.8:1,mv=busy?0:STICK_SPEED*dt*run,tr=busy?0:2.6*dt*(keys.Shift?1.4:1);
+  const busy=door.open||boxBusy()||pocketT>=0,run=keys.Shift?1.8:1,mv=busy?0:STICK_SPEED*dt*run,tr=busy?0:2.6*dt*(keys.Shift?1.4:1);
   if(keys.ArrowLeft)ang-=tr;if(keys.ArrowRight)ang+=tr;
   if(headDelta){if(state=='play'&&!busy)ang+=headDelta;headDelta=0}
   if(dragDX){if(!busy)ang+=dragDX*.007;dragDX=0}
@@ -1063,7 +1066,7 @@ function update(dt){
   if(velF||velS){const ox=px,oy=py;tryMove((dx*velF-dy*velS)*mv,(dy*velF+dx*velS)*mv);walk+=Math.hypot(px-ox,py-oy)*5}
   bobStick=busy?0:Math.hypot(velF,velS);if(bobStick>.02){const np=bobPh+dt/bobRec.period*Math.min(1.2,bobStick);if(np>=1)bobOdd^=1;bobPh=np%1;bobSw=(bobOdd+bobPh)/2}   // the stick: step along the recorded bob at your own pace
   for(let i=sprites.length-1;i>=0;i--){const sp=sprites[i];
-    if(sp.t=='body'&&sp.badge&&Math.hypot(sp.x-px,sp.y-py)<.5){sp.badge=false;got++;score+=100;bag.push(sp.bi);flash=1;toast=1.4;toastMsg='ID BADGE';badgeT=badgeT>=0&&badgeT<3.35?Math.min(badgeT,.35):0;if(badgeCur!==sp.bi){badgeCur=sp.bi;badgeDarkLv=-1}}}
+    if(sp.t=='body'&&sp.badge&&Math.hypot(sp.x-px,sp.y-py)<.5){dropRadio();sp.badge=false;got++;score+=100;bag.push(sp.bi);flash=1;toast=1.4;toastMsg='ID BADGE';badgeT=badgeT>=0&&badgeT<3.35?Math.min(badgeT,.35):0;if(badgeCur!==sp.bi){badgeCur=sp.bi;badgeDarkLv=-1}}}
   flash=Math.max(0,flash-dt*3);
   // the card scanner by the exit door
   // only when you're right up against the elevator wall (your collision limit is ~.22 squares from a wall)
@@ -1071,7 +1074,7 @@ function update(dt){
   const inGoal=(px|0)==goal[0]&&(py|0)==goal[1],atWall=inGoal&&wallD<.3;
   if(!inGoal||wallD>.45)scan.locked=false;
   if(atWall&&!scan.on&&!scan.locked&&!door.open){
-    if(bag.length){scan.on=true;scan.i=0;scan.t=0;scan.res=null;scan.blip=false;badgeT=-1}
+    if(bag.length){dropRadio();pocketT=-1;scan.on=true;scan.i=0;scan.t=0;scan.res=null;scan.blip=false;badgeT=-1}
     else{scan.locked=true;toast=1.8;toastMsg='NO ID BADGE'}}
   if(scan.on&&(!inGoal||wallD>.45)){scan.on=false;scan.locked=false;scan.res=null}   // walked away from the scanner: stop trying cards
   if(scan.on)runScan(dt);
@@ -1092,7 +1095,7 @@ function scanStand(){const g=[goal[0]+.5-exitWall.dx*.27,goal[1]+.5-exitWall.dy*
   return exitWall.dx?[g[0],m[1]]:[m[0],g[1]]}
 let bag=[],scan={on:false,i:0,t:0,res:null,blip:false,locked:false},door={open:false,denyT:0,openT:0},exitWall=null;
 // box: {x,y (its square), dx,dy (which side the doors are on), h (how far risen, 0-1), open (0-1), ph (what it's doing), t}
-let box=null,inDesert=false,desertDone=false,songAt=null,fadeK=0,shakeK=0,rumble=null;
+let pocketT=-1,box=null,inDesert=false,desertDone=false,songAt=null,fadeK=0,shakeK=0,rumble=null;
 function runScan(dt){
   scan.t+=dt;const bi=bag[scan.i];
   if(!scan.blip&&scan.t>=S_RES-.25){scan.blip=true;sfxBlip()}
@@ -1357,7 +1360,7 @@ function render(now){
   if(inDesert){drawSun();drawClouds();if(state=='title')introScene(now)}
   if(flash>0){ctx.fillStyle=`rgba(255,230,60,${flash*.35})`;ctx.fillRect(0,0,W,H)}
   if(hurt>0){ctx.fillStyle=`rgba(230,20,20,${hurt*.55})`;ctx.fillRect(0,0,W,H)}   // a robot bumped into you
-  drawBadge();drawPhone();
+  drawBadge();drawPhone();drawPocket();
   if(fadeK>0){ctx.fillStyle=`rgba(0,0,0,${Math.min(1,fadeK)})`;ctx.fillRect(0,0,W,H)}
   if(toast>0){ctx.globalAlpha=Math.min(1,toast*2);ctx.font='bold 18px monospace';ctx.textAlign='center';const tm=toastMsg||(darkOn?'LIGHTS LOW':'LIGHTS ON');ctx.fillStyle='#000';ctx.fillText(tm,W/2+2,30);ctx.fillStyle=toastMsg?'#ebd72d':darkOn?'#9fb3ff':'#ebd72d';ctx.fillText(tm,W/2,28);ctx.globalAlpha=1;ctx.textAlign='start'}}
 // ---------- forearm + hand holding a phone; the phone screen shows a heading-up map ----------
@@ -1391,6 +1394,44 @@ function deviceArt(){const lv=Math.round(dk*24);if(lv==0)return devImg;
     g.clearRect(0,0,DEV.w,DEV.h);g.drawImage(devImg,0,0,DEV.w,DEV.h);g.globalCompositeOperation='source-atop';
     g.fillStyle=`rgba(4,6,12,${lv/24*.66})`;g.fillRect(0,0,DEV.w,DEV.h);g.globalCompositeOperation='source-over';g.drawImage(devGlow,0,0,DEV.w,DEV.h)}
   return devDark}
+// ---------- cut scene: the badge goes in the back pocket of your jeans ----------
+const POCKET_T=2.1;let denim=null;
+function denimArt(){   // twill weave: diagonal ribs, a little noise, darker toward the edges
+  if(denim&&denim.width==W&&denim.height==H)return denim;denim=document.createElement('canvas');denim.width=W;denim.height=H;
+  const g=denim.getContext('2d'),im=g.createImageData(W,H),d=im.data;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const rib=((x+y*2)>>1)%3==0?-14:((x+y*2)>>1)%3==1?6:0,n=(Math.random()-.5)*22,
+      v=Math.hypot((x-W/2)/W,(y-H*.55)/H),sh=1-Math.min(.55,v*v*1.6),i=(y*W+x)*4;
+    d[i]=(38+rib*.6+n*.6)*sh;d[i+1]=(58+rib*.8+n*.8)*sh;d[i+2]=(98+rib+n)*sh;d[i+3]=255}
+  g.putImageData(im,0,0);return denim}
+function pocketPath(g,k){const cx=W/2,t=H*.4,b=H*.8,pt=H*.88,hw=W*.33,bw=W*.3;   // k: inset in px (for the stitching)
+  g.beginPath();g.moveTo(cx-hw+k,t+k*.5);g.lineTo(cx+hw-k,t-H*.015+k*.5);g.lineTo(cx+bw-k,b-k*.3);g.lineTo(cx,pt-k*1.1);g.lineTo(cx-bw+k,b-k*.3);g.closePath()}
+function stitch(g){g.strokeStyle='#c98a3c';g.lineWidth=1.6;g.setLineDash([5,3])}
+function drawPocket(){if(pocketT<0)return;const t=pocketT,T=POCKET_T,a=Math.min(1,t/.2,(T-t)/.3);if(a<=0)return;
+  ctx.save();ctx.globalAlpha=a;const D=denimArt();
+  ctx.drawImage(D,0,0);
+  // waistband, a belt loop and the yoke seam above the pocket
+  ctx.fillStyle='rgba(0,0,0,.25)';ctx.fillRect(0,H*.08,W,H*.12);ctx.drawImage(D,0,0,W,H*.11,0,H*.07,W,H*.11);
+  stitch(ctx);ctx.beginPath();ctx.moveTo(0,H*.085);ctx.lineTo(W,H*.085);ctx.moveTo(0,H*.17);ctx.lineTo(W,H*.17);ctx.stroke();
+  ctx.setLineDash([]);ctx.fillStyle='rgba(0,0,0,.35)';ctx.fillRect(W*.7,H*.05,W*.09,H*.17);ctx.drawImage(D,W*.2,H*.3,W*.08,H*.17,W*.705,H*.045,W*.08,H*.17);
+  stitch(ctx);ctx.strokeRect(W*.715,H*.06,W*.06,H*.15);
+  ctx.beginPath();ctx.moveTo(0,H*.25);ctx.quadraticCurveTo(W*.5,H*.31,W,H*.27);ctx.stroke();ctx.setLineDash([]);
+  ctx.strokeStyle='rgba(0,0,0,.35)';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,H*.247);ctx.quadraticCurveTo(W*.5,H*.307,W,H*.267);ctx.stroke();
+  // the hand and badge, tipped over so the badge points down, sliding into the pocket
+  const im=badgeImgs[badgeCur];
+  if(im.complete&&im.naturalWidth){const dw=W*.95,dh=dw*BADGE.h/BADGE.w,u=Math.min(1,Math.max(0,(t-.15)/1.35)),e=u<.5?2*u*u:1-2*(1-u)**2,
+      ex=W/2+.182*dw,ey=H*.61-.149*dw,X=ex+W*.25*(1-e),Y=ey-H*.62*(1-e);
+    ctx.save();ctx.translate(X,Y);ctx.rotate(Math.PI*.85);ctx.drawImage(badgeArt(),-dw/2,-dh/2,dw,dh);ctx.restore()}
+  // the pocket's shadow inside the opening, then the pocket itself over the top
+  ctx.save();pocketPath(ctx,0);ctx.clip();ctx.drawImage(D,W*.08,H*.06,W,H,0,0,W,H);
+  const gr=ctx.createLinearGradient(0,H*.39,0,H*.47);gr.addColorStop(0,'rgba(0,0,0,.55)');gr.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=gr;ctx.fillRect(0,H*.38,W,H*.1);
+  ctx.fillStyle='rgba(255,255,255,.04)';ctx.fillRect(0,0,W,H);ctx.restore();
+  ctx.strokeStyle='rgba(0,0,0,.5)';ctx.lineWidth=2.5;pocketPath(ctx,-1);ctx.stroke();
+  stitch(ctx);pocketPath(ctx,6);ctx.stroke();pocketPath(ctx,10);ctx.stroke();
+  // the arc pattern stitched on the pocket
+  ctx.beginPath();ctx.moveTo(W*.2,H*.56);ctx.quadraticCurveTo(W*.35,H*.67,W*.5,H*.58);ctx.quadraticCurveTo(W*.65,H*.67,W*.8,H*.56);ctx.stroke();ctx.setLineDash([]);
+  // copper rivets at the pocket's top corners
+  for(const[x,y]of[[W/2-W*.33+7,H*.4+4],[W/2+W*.33-7,H*.4-H*.015+4]]){ctx.fillStyle='#8a5a2b';ctx.beginPath();ctx.arc(x,y,4.5,0,7);ctx.fill();ctx.fillStyle='#d9a066';ctx.beginPath();ctx.arc(x-1.2,y-1.2,1.8,0,7);ctx.fill()}
+  ctx.restore()}
 // hand holding the ID badge: rises from the bottom when you take a badge, stays ~3 s, then lowers
 const badgeImgs=[1,2,3,4,5].map(n=>{const im=new Image();im.src='badge'+n+'.png';return im});let badgeCur=0;const BADGE={w:340,h:331};let badgeT=-1;
 const badgeDark=document.createElement('canvas');let badgeDarkLv=-1;
@@ -1509,14 +1550,25 @@ let held=null;
 const RADIO_ART=["                       #    ", "                      #     ", "        ########     #      ", "       #        #   #       ", " ########################## ", " #                        # ", " #   ###    ############# # ", " #  #   #   # # # # # # # # ", " # # # # #  ############# # ", " # #  #  #                # ", " # # # # #    ###   ###   # ", " #  #   #    #   # #   #  # ", " #   ###     #   # #   #  # ", " #            ###   ###   # ", " ########################## ", "   ##                  ##   ", "                            "];
 function radioIcon(){const c=document.createElement('canvas');c.width=RADIO_ART[0].length;c.height=RADIO_ART.length;const g=c.getContext('2d');g.fillStyle='#dff3ff';
   RADIO_ART.forEach((r,y)=>{for(let x=0;x<r.length;x++)if(r[x]=='#')g.fillRect(x,y,1,1)});c.title='radio';return c}
+const BADGE_ART=["     ###     ", "     # #     ", "     # #     ", "#############", "#           #", "#   #####   #", "#           #", "#  #######  #", "#  #  #  #  #", "#  # ### #  #", "#  #     #  #", "#  #######  #", "#           #", "# ######### #", "# # # #     #", "#           #", "#############"];
+function artIcon(A,name){const c=document.createElement('canvas');c.width=A[0].length;c.height=A.length;const g=c.getContext('2d');g.fillStyle='#dff3ff';
+  A.forEach((r,y)=>{for(let x=0;x<r.length;x++)if(r[x]=='#')g.fillRect(x,y,1,1)});c.title=name;return c}
+// What the left hand shows: an ID badge while you're taking one (until it's in your back pocket) or trying them at the door, else what you carry
+function handNow(){return badgeT>=0||pocketT>=0||scan.on?'badge':held}
+let radioObj=null;
+// put the radio down at your feet (just in front of you if there's room); its song plays from there again
+function dropRadio(){if(held!='radio'||!radioObj)return;held=null;songHeld=false;
+  let x=px+Math.cos(ang)*.28,y=py+Math.sin(ang)*.28;if(!inDesert&&solid(x,y)){x=px;y=py}
+  radioObj.x=x;radioObj.y=y;sprites.push(radioObj);songAt={x,y};songFade=1}
 const PICK_R=.3;   // about 3.5 ft
 function tryPickRadio(cx,cy){const r=sprites.find(q=>q.song);if(!r||!r.scr||performance.now()-r.scr.at>200)return false;
   const m=Math.max(6,(r.scr.x1-r.scr.x0)*.15),d=Math.hypot(r.x-px,r.y-py),inX=cx>=r.scr.x0-m&&cx<=r.scr.x1+m;
   // close up the radio sits at your feet, often below the bottom of the view, so then a tap anywhere low in its direction counts
   const hit=inX&&(cy>=r.scr.y0-m&&cy<=r.scr.y1+m||d<=PICK_R&&cy>HZ);
   if(!hit)return false;
+  if(handNow()=='badge')return true;   // your hand's busy with a badge
   if(d>PICK_R){toast=1.2;toastMsg='TOO FAR';return true}
-  sprites=sprites.filter(q=>q!==r);held='radio';songHeld=true;flash=1;toast=1.4;toastMsg='RADIO';return true}
+  radioObj=r;sprites=sprites.filter(q=>q!==r);held='radio';songHeld=true;flash=1;toast=1.4;toastMsg='RADIO';return true}
 // ---------- HUD + loop ----------
 const hud={f:document.getElementById('hFloor'),s:document.getElementById('hScore'),d:document.getElementById('hDrv'),t:document.getElementById('hTime'),h:document.getElementById('hDir')};
 const set=(el,v)=>{if(el&&el.textContent!==v)el.textContent=v};
@@ -1529,7 +1581,8 @@ function loop(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;
   if(state=='play'&&!edOpen)update(dt);
   if(state=='cal')calStep(dt);
-  if(badgeT>=0){badgeT+=dt;if(badgeT>3.7)badgeT=-1}
+  if(badgeT>=0){badgeT+=dt;if(badgeT>3.7){badgeT=-1;pocketT=0}}
+  if(pocketT>=0){pocketT+=dt;if(pocketT>POCKET_T)pocketT=-1}
   grabVideo();updateAudio();
   if(bigOn&&(velF>.05||walkOn||portalV>.1))bigOn=false;   // start walking forward: lower the device back down
   if(state=='play')robotsStep(dt);
@@ -1538,7 +1591,7 @@ function loop(now){
   dk=inDesert?0:darkOn?Math.min(1,dk+dt*1.6):Math.max(0,dk-dt*1.6);toast=Math.max(0,toast-dt);
   if(ready&&!edOpen){if(state=='cal')drawCal(now);else{const bt=state=='play'?bobView()[1]:0,F0=F;zoomK=state=='play'?(ZOOM_EYE+zd)/ZOOM_EYE:1;ang+=bt;F=F0*zoomK;PL=.66/zoomK;try{render(now)}finally{ang-=bt;F=F0;PL=.66}}}   // the twist only shows; it doesn't steer you
   if(state=='dbg')drawDbg();
-  set(hud.f,inDesert?'—':String(floor));if(hpShown!==hp){hpShown=hp;const e=document.getElementById('hHP');if(e)e.innerHTML=Array.from({length:8},(_,i)=>`<i${i<hp?'':' class="off"'}></i>`).join('')}if(handShown!==held){handShown=held;const e=hud.s;e.innerHTML='';if(held=='radio')e.appendChild(radioIcon())}set(hud.d,`${got}/${total}`);
+  set(hud.f,inDesert?'—':String(floor));if(hpShown!==hp){hpShown=hp;const e=document.getElementById('hHP');if(e)e.innerHTML=Array.from({length:8},(_,i)=>`<i${i<hp?'':' class="off"'}></i>`).join('')}{const h=handNow();if(handShown!==h){handShown=h;const e=hud.s;e.innerHTML='';if(h=='radio')e.appendChild(radioIcon());else if(h=='badge')e.appendChild(artIcon(BADGE_ART,'ID badge'))}}set(hud.d,`${got}/${total}`);
   if(state=='play')set(hud.t,fmt((now-t0)/1000));
   const a=((ang%(2*Math.PI))+2*Math.PI)%(2*Math.PI);set(hud.h,DIRS[Math.round(a/(Math.PI/4))%8]);
   requestAnimationFrame(loop)}
@@ -1806,7 +1859,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v154</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v155</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
