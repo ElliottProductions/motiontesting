@@ -259,9 +259,10 @@ fetch('screen.mp4').then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>{vid.src
 // ---------- the desert song (played from the bush, then from the box) ----------
 // decoded straight into the sound engine (iPhones don't reliably play several audio/video elements at once)
 let sgL=null,sgR=null,songFade=1,songBuf=null,songNode=null,songData=fetch('song.mp3').then(r=>r.arrayBuffer()).catch(()=>null);
+const SONG_A=1.95,SONG_B=50.3;   // play and loop only the music: skips the 2 s of silence at the start and the 2.7 s at the end
 let songLP=null;   // the song's muffler: closes down when the song is behind you
 function songStart(){if(!ac||!sgL||songNode)return;
-  const go=()=>{if(songNode||!inDesert||desertDone)return;const n=ac.createBufferSource();n.buffer=songBuf;n.loop=true;n.connect(songLP||sgL);if(!songLP)n.connect(sgR);n.start();songNode=n};
+  const go=()=>{if(songNode||!inDesert||desertDone)return;const n=ac.createBufferSource();n.buffer=songBuf;n.loop=true;n.loopStart=SONG_A;n.loopEnd=Math.min(SONG_B,songBuf.duration);n.connect(songLP||sgL);if(!songLP)n.connect(sgR);n.start(0,SONG_A);songNode=n};
   if(songBuf)go();else songData.then(d=>d&&ac.decodeAudioData(d.slice(0),b=>{songBuf=b;go()},()=>{}))}
 function songStop(){if(songNode){try{songNode.stop()}catch(e){}songNode=null}}
 // ---------- opening music ----------
@@ -1544,7 +1545,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v118</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v119</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
