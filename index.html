@@ -532,7 +532,16 @@ const sens={perm:'-',nO:0,nM:0,rO:0,rM:0,t0:0,acc:'-',rot:'-',iv:0,beta:0,gamma:
 addEventListener('error',e=>{sens.err++;sens.lastErr=String(e.message).slice(0,60)});
 const PITCH_MAX=55*Math.PI/180;
 let turnRate=0,turnH=null,turnT=0,turning=false,turnEndT=0,turnDoneAt=-1e9;   // how fast you're turning (radians per second, smoothed)
-function onOrient(e){if(e.alpha==null||e.beta==null||e.gamma==null)return;tiltSeen=true;lastOri=oriFrame(e);
+// Phones with no gyroscope (e.g. Moto G Play): the browser's orientation keeps the compass direction but reports the tilt as
+// flat. There, which way is up comes from gravity (the accelerometer, smoothed), joined with the compass direction.
+let gLP=null;
+function gravFrame(e){const F=oriFrame(e).f;if(!F)return oriFrame(e);
+  const gl=Math.hypot(gLP[0],gLP[1],gLP[2])||1,u=gLP.map(v=>v/gl);   // world up, in the phone's axes
+  const o=screenAngle(),upD=o==90?[1,0,0]:o==270?[-1,0,0]:o==180?[0,-1,0]:[0,1,0],p=[upD[0],upD[1],upD[2]-1];   // the way the phone points: back + top edge
+  const pu=p[0]*u[0]+p[1]*u[1]+p[2]*u[2];let h=[p[0]-pu*u[0],p[1]-pu*u[1],p[2]-pu*u[2]];const hl=Math.hypot(...h);if(hl<.15)return oriFrame(e);h=h.map(v=>v/hl);
+  const sd=[u[1]*h[2]-u[2]*h[1],u[2]*h[0]-u[0]*h[2],u[0]*h[1]-u[1]*h[0]],[fx,fy]=F;   // h = facing, sd = to its left, both in the phone's axes
+  const R=[[0,1,2].map(i=>fx*h[i]-fy*sd[i]),[0,1,2].map(i=>fy*h[i]+fx*sd[i]),u];return{R,f:F,grav:true}}
+function onOrient(e){if(e.alpha==null||e.beta==null||e.gamma==null)return;tiltSeen=true;{const gm=sens.rot=='no'&&!!gLP;if(gm!==onOrient.gm){onOrient.gm=gm;pitch0=null}lastOri=gm?gravFrame(e):oriFrame(e)}   // switching to gravity: 'level' is measured afresh
   {const el=Math.asin(Math.max(-1,Math.min(1,-lastOri.R[2][2])));   // how far above level the back of the phone points
    sens.nO++;sens.beta=e.beta;sens.gamma=e.gamma;
    if(state=='play'&&tiltOn){if(pitch0==null){pitch0=el;pitch=0}
@@ -564,6 +573,7 @@ function onMotion(e){onMotionCore(e);
 function onMotionCore(e){
   if(state!='play'&&state!='cal'&&state!='dbg'||door.open){push=pull=null;walkOn=false;portalV=0;moveDue=0;return}
   const A=e.acceleration,G=e.accelerationIncludingGravity,fr=lastOri;
+  if(G&&G.x!=null){const k=1-Math.exp(-Math.min(.05,(e.interval>1?e.interval/1000:e.interval)||.016)/.25);gLP=gLP?[gLP[0]+(G.x-gLP[0])*k,gLP[1]+(G.y-gLP[1])*k,gLP[2]+(G.z-gLP[2])*k]:[G.x,G.y,G.z]}   // gravity, smoothed (for phones with no gyroscope)
   // which way round does this phone report the sensor? At rest the reading with gravity should point UP in the world;
   // phones that report it pointing down have every axis flipped.
   if(fr&&G&&G.x!=null){const gw=fr.R[2][0]*G.x+fr.R[2][1]*G.y+fr.R[2][2]*G.z;gUp=gUp*.97+gw*.03;if(Math.abs(gUp)>4)axSign=gUp>0?1:-1}
@@ -1665,7 +1675,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v132</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v133</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
