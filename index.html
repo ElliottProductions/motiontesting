@@ -1184,16 +1184,26 @@ function lampArms(lamps,n,isOpen){const at=new Map(),out=new Map();   // lamps: 
     else m=v===0?ARM_E|ARM_W:ARM_N|ARM_S;   // a straight light across its square
     out.set(l.y*n+l.x,m)}
   return out}
-let lampGrid=null,lampKey='';
+let lampGrid=null,lampKey='',lampComp=new Map();
 function lampGridFor(){const ls=sprites.filter(s=>s.t=='lamp'),key=N+':'+ls.map(s=>s.x+','+s.y+','+s.v).join(';');if(key===lampKey)return lampGrid;lampKey=key;
   lampGrid=ls.length?new Uint8Array(N*N):null;
   const arms=lampArms(ls.map(s=>({x:s.x|0,y:s.y|0,v:s.v})),N,(x,y)=>map[y]?.[x]===0);for(const[i,m]of arms)lampGrid[i]=m;
+  // joined-up lights flicker together, as one line: group squares whose arms meet
+  lampComp=new Map();let id=0;for(const[i]of arms){if(lampComp.has(i))continue;const q=[i];lampComp.set(i,++id);
+    while(q.length){const j=q.pop(),m=lampGrid[j],x=j%N;for(const[b,d,back]of[[ARM_E,1,ARM_W],[ARM_W,-1,ARM_E],[ARM_N,-N,ARM_S],[ARM_S,N,ARM_N]]){
+      if(!(m&b))continue;if((b==ARM_E&&x==N-1)||(b==ARM_W&&x==0))continue;const k=j+d;if(k<0||k>=N*N||lampComp.has(k)||!(lampGrid[k]&back))continue;lampComp.set(k,id);q.push(k)}}}
   return lampGrid}
-function ceilPanels(dX,dY,pX,pY){const G=lampGridFor();if(!G||HZ<=0)return;const top=(1-EYE)*F;
+// flicker: each light buzzes on its own around half brightness, with now and then a quick dip or a stutter, like an old tube
+const lampHash=(i,s)=>{let h=(i*374761393+s*668265263)|0;h=Math.imul(h^(h>>>13),1274126177);return((h^(h>>>16))>>>0)/4294967296};
+function lampLevel(i,t){const s=t/45|0,f=t/45-s,j=lampHash(i,s)*(1-f)+lampHash(i,s+1)*f;   // fast jitter
+  let k=.5*(.78+.3*j);const d=lampHash(i+7919,t/110|0);if(d<.07)k*=.25+lampHash(i,t/30|0)*.3;else if(d<.1)k*=.6;   // brief dips and stutters
+  return k}
+function ceilPanels(dX,dY,pX,pY){const G=lampGridFor();if(!G||HZ<=0)return;const top=(1-EYE)*F,tn=performance.now(),cols=new Map();
+  const colAt=i=>{i=lampComp.get(i)||i;let c=cols.get(i);if(c===undefined){const k=lampLevel(i,tn);c=pack(245*k|0,248*k|0,255*k|0);cols.set(i,c)}return c};
   for(let x=0;x<W;x++){const cam=2*x/W-1,rx=dX+pX*cam,ry=dY+pY*cam,zw=zb[x],yEnd=Math.min(Math.ceil(HZ),zw<1e8?Math.ceil(HZ-top/zw):Math.ceil(HZ));
     for(let y=0;y<yEnd;y++){const rd=top/(HZ-y);if(rd>=zw)break;const wx=px+rx*rd,wy=py+ry*rd,cx=wx|0,cy=wy|0;
       if(cx<0||cy<0||cx>=N||cy>=N)continue;const g=G[cy*N+cx];if(!g)continue;const fx=wx-cx-.5,fy=wy-cy-.5,ax=Math.abs(fx),ay=Math.abs(fy);
-      if((ay<PANEL_W&&(ax<PANEL_W||(fx>0?g&ARM_E:g&ARM_W)))||(ax<PANEL_W&&(fy<0?g&ARM_N:g&ARM_S)))buf[y*W+x]=PANEL}}}
+      if((ay<PANEL_W&&(ax<PANEL_W||(fx>0?g&ARM_E:g&ARM_W)))||(ax<PANEL_W&&(fy<0?g&ARM_N:g&ARM_S)))buf[y*W+x]=colAt(cy*N+cx)}}}
 function render(now){
   const bv=state=='play'?bobView():[0,0];   // with the stick: your recorded step's tip and twist
   HZ=H/2+(state=='play'?Math.max(-H*.75,Math.min(H*.75,F*Math.tan((tiltOn?pitch:0)+bv[0]))):0);   // looking up moves the horizon down the screen
@@ -1714,7 +1724,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v139</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v140</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
