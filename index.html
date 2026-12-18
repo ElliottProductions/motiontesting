@@ -205,11 +205,34 @@ const ROBF=[['robot.png',320,126,.421,.166,.598],['robot1.png',320,198,.417,.258
     o.px=new Uint32Array(g.getImageData(0,0,w,h).data.buffer).slice();if(src=='robot.png'&&typeof edOpen!='undefined'&&edOpen)edDraw()};o.img.src=src;return o});
 const ROBOT_IMG=ROBF[0].img,ROB_W=320,ROB_H=126;
 const ROB_WAKE=2.5,ROB_FRAME_T=.55,ROB_TURN=1.2;   // wakes when you're within 30 ft and it's in view; each stand-up picture shows ~0.55 s; turns at ~70°/s
-function robotsStep(dt){for(const r of sprites){if(r.t!='robot')continue;const d=Math.hypot(px-r.x,py-r.y);
+// Once up, it chases you: along the shortest way through the corridors (so it comes round corners), turning to face where it's going.
+// If it reaches you: the screen flashes red and it backs off slowly for a second (still facing you), then comes again.
+const ROB_SPEED=.35,ROB_BACK=.15,ROB_BACK_T=1,ROB_R=.18,ROB_HIT=.42;   // 4.2 ft/s (a bit under a walk, so you can get away), backs off at 1.8 ft/s
+let robDist=null,robDistAt=-1,hurt=0;
+function robField(){const c=(py|0)*N+(px|0);if(c==robDistAt&&robDist)return;robDistAt=c;   // steps from every square to yours
+  robDist=new Int32Array(N*N).fill(-1);const q=[c];robDist[c]=0;
+  for(let h=0;h<q.length;h++){const i=q[h],x=i%N,y=i/N|0;for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;
+    if(nx<0||ny<0||nx>=N||ny>=N)continue;const j=ny*N+nx;if(robDist[j]<0&&map[ny][nx]===0){robDist[j]=robDist[i]+1;q.push(j)}}}}
+function robMove(r,vx,vy){const nx=r.x+vx;if(!solid(nx+Math.sign(vx)*ROB_R,r.y-ROB_R*.7)&&!solid(nx+Math.sign(vx)*ROB_R,r.y+ROB_R*.7))r.x=nx;
+  const ny=r.y+vy;if(!solid(r.x-ROB_R*.7,ny+Math.sign(vy)*ROB_R)&&!solid(r.x+ROB_R*.7,ny+Math.sign(vy)*ROB_R))r.y=ny}
+function robotsStep(dt){hurt=Math.max(0,hurt-dt*1.6);let rf=false;
+  for(const r of sprites){if(r.t!='robot')continue;const d=Math.hypot(px-r.x,py-r.y);
   if(r.st==0){if(r.seen&&d<ROB_WAKE)r.st=.001;continue}
   if(r.st<4){r.st=Math.min(4,r.st+dt/ROB_FRAME_T);continue}
-  let df=Math.atan2(py-r.y,px-r.x)-r.face;df=Math.atan2(Math.sin(df),Math.cos(df));   // standing: turn to face you
-  r.face+=Math.sign(df)*Math.min(Math.abs(df),ROB_TURN*dt)}}
+  const toYou=Math.atan2(py-r.y,px-r.x);
+  if(r.back>0){r.back-=dt;   // backing off: facing you, moving away
+    let df=toYou-r.face;df=Math.atan2(Math.sin(df),Math.cos(df));r.face+=Math.sign(df)*Math.min(Math.abs(df),ROB_TURN*dt);
+    robMove(r,-Math.cos(toYou)*ROB_BACK*dt,-Math.sin(toYou)*ROB_BACK*dt);continue}
+  if(d<ROB_HIT){hurt=1;r.back=ROB_BACK_T;continue}   // bump
+  // where to head: straight at you if you're in its square or the next, else to the neighbouring square that's a step closer to you
+  if(!rf){robField();rf=true}
+  let tx=px,ty=py;const ci=(r.y|0)*N+(r.x|0),cd=robDist[ci];
+  if(cd>1){let best=null;for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=(r.x|0)+dx,ny=(r.y|0)+dy,j=ny*N+nx;
+      if(nx>=0&&ny>=0&&nx<N&&ny<N&&robDist[j]>=0&&robDist[j]<cd&&(!best||robDist[j]<best[2]))best=[nx+.5,ny+.5,robDist[j]]}
+    if(best){tx=best[0];ty=best[1]}}
+  const want=Math.atan2(ty-r.y,tx-r.x);let df=want-r.face;df=Math.atan2(Math.sin(df),Math.cos(df));
+  r.face+=Math.sign(df)*Math.min(Math.abs(df),ROB_TURN*1.6*dt);
+  if(Math.abs(df)<.7&&cd!==-1){const v=ROB_SPEED*(1-Math.abs(df)/.7*.6)*dt;robMove(r,Math.cos(r.face)*v,Math.sin(r.face)*v)}}}
 {const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=RAD_W;c.height=RAD_H;const g=c.getContext('2d');g.drawImage(im,0,0);
   RADIO=new Uint32Array(g.getImageData(0,0,RAD_W,RAD_H).data.buffer).slice()};im.src='radio.png'}
 // sand: rippled, speckled 256px tile
@@ -1154,6 +1177,7 @@ function render(now){
   ctx.putImageData(img,0,0);
   if(inDesert){drawSun();drawClouds();if(state=='title')introScene(now)}
   if(flash>0){ctx.fillStyle=`rgba(255,230,60,${flash*.35})`;ctx.fillRect(0,0,W,H)}
+  if(hurt>0){ctx.fillStyle=`rgba(230,20,20,${hurt*.55})`;ctx.fillRect(0,0,W,H)}   // a robot bumped into you
   drawBadge();drawPhone();
   if(fadeK>0){ctx.fillStyle=`rgba(0,0,0,${Math.min(1,fadeK)})`;ctx.fillRect(0,0,W,H)}
   if(toast>0){ctx.globalAlpha=Math.min(1,toast*2);ctx.font='bold 18px monospace';ctx.textAlign='center';const tm=toastMsg||(darkOn?'LIGHTS LOW':'LIGHTS ON');ctx.fillStyle='#000';ctx.fillText(tm,W/2+2,30);ctx.fillStyle=toastMsg?'#ebd72d':darkOn?'#9fb3ff':'#ebd72d';ctx.fillText(tm,W/2,28);ctx.globalAlpha=1;ctx.textAlign='start'}}
@@ -1344,7 +1368,7 @@ function loadFloor(f){
   sprites=(f.lamps||[]).filter(([x,y])=>map[y]?.[x]===0).map(([x,y])=>({x:x+.5,y:y+.5,t:'lamp'}));
   const ppl=(f.people||[]).filter(([x,y,b])=>map[y]?.[x]===0&&b>=1&&b<=5).slice(0,5);
   for(const[x,y,b]of ppl)sprites.push({x:x+.5,y:y+.5,t:'body',badge:true,bi:b-1});
-  for(const[x,y]of(f.robots||[]))if(map[y]?.[x]===0)sprites.push({x:x+.5,y:y+.5,t:'robot',st:0,face:Math.random()*Math.PI*2});
+  for(const[x,y]of(f.robots||[]))if(map[y]?.[x]===0)sprites.push({x:x+.5,y:y+.5,t:'robot',st:0,back:0,face:Math.random()*Math.PI*2});robDist=null;robDistAt=-1;
   total=ppl.length;got=0;
   screens=(f.screens||[]).filter(([x,y])=>map[y]?.[x]===0).map(([x,y,v])=>({x:x+.5,y:y+.5,nx:v?0:1,ny:v?1:0}));
   seen=new Uint8Array(N*N);mapOX=mapOY=0;badgeT=-1;
@@ -1569,7 +1593,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v121</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v122</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
