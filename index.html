@@ -579,7 +579,7 @@ function onMotionCore(e){
    fwdA-=fBias}
   const a=fwdA,now=performance.now(),dt=Math.min(.05,(e.interval>1?e.interval/1000:e.interval)||.016);dlA=a;
   // footsteps: walking bounces the phone up and down (pushes and pulls don't), so the bounce says "you are walking"
-  {const wz=fr?fr.R[2][0]*v3[0]+fr.R[2][1]*v3[1]+fr.R[2][2]*v3[2]:0;eV+=(Math.abs(wz)-eV)*(1-Math.exp(-dt/.25))}
+  {const wz=fr?fr.R[2][0]*v3[0]+fr.R[2][1]*v3[1]+fr.R[2][2]*v3[2]:0;eV+=(Math.abs(wz)-eV)*(1-Math.exp(-dt/.25));bobRecord(wz,dt,walkOn&&walkDir>0&&!turning&&state=='play')}
   lullT=eF<Math.max(STILL_E*1.2,eVwalk*.35)?lullT+dt:0;   // brief dips between steps don't count; a longer lull means you've stopped
   const walkingNow=eV>Math.max(.3,eVwalk*.45)&&lullT<.15&&!turning,walkMode=false;
   // walking mode: your footsteps say you're walking, so nothing else (a quiet step, a backward sway) can end it or start a pull
@@ -839,6 +839,30 @@ function tryMove(dx,dy){const r=.22,e=.001;
     if(!solid(px-r*.7,fy)&&!solid(px+r*.7,fy))py+=dy;
     else if(!boxSolid(px-r*.7,fy)&&!boxSolid(px+r*.7,fy)){const c=Math.floor(fy);py=dy>0?Math.max(py,c-r-e):Math.min(py,c+1+r+e)}}}
 // button/key walking builds up to full speed over ACCEL_T s; letting go (or reversing) stops within STOP_T s
+// ---- your walking bob, recorded and replayed ----
+// While you really walk forward with the phone, its up-and-down movement is worked out from the vertical acceleration, cut into
+// single steps, and averaged into one step's shape, length and height. The stick then bobs the hand and device with that step.
+const BOB_N=24,BOB_KEY='eidola.bob';let bobRec={prof:null,period:.55,amp:.025,n:0},bobPh=0,bobSw=0;
+try{const o=JSON.parse(localStorage.getItem(BOB_KEY)||'null');if(o&&Array.isArray(o.prof)&&o.prof.length==BOB_N)bobRec=o}catch(e){}
+const bz={v:0,z:0,mean:0,prev:0,t:0,cyc:[],armed:false};
+function bobRecord(wz,dt,on){
+  if(!on){bz.cyc=[];bz.t=0;bz.armed=false;bz.v*=.9;bz.z*=.9;return}
+  bz.v=(bz.v+wz*dt)*Math.exp(-dt/.6);bz.z=(bz.z+bz.v*dt)*Math.exp(-dt/.6);   // speed, then height (slowly pulled back to zero so drift can't build up)
+  bz.mean+=(bz.z-bz.mean)*(1-Math.exp(-dt/1.5));const zz=bz.z-bz.mean;bz.t+=dt;bz.cyc.push(zz);
+  if(bz.prev<0&&zz>=0){   // on the way up through the middle: one step has passed
+    if(bz.armed&&bz.t>=.3&&bz.t<=1.2&&bz.cyc.length>=6)bobFold(bz.cyc,bz.t);bz.cyc=[];bz.t=0;bz.armed=true}
+  bz.prev=zz;if(bz.t>1.5){bz.cyc=[];bz.t=0;bz.armed=false}}
+function bobFold(c,T){const n=c.length,r=[];for(let i=0;i<BOB_N;i++){const f=i/BOB_N*(n-1),j=f|0,k=f-j;r.push(c[j]*(1-k)+c[Math.min(n-1,j+1)]*k)}
+  const m=r.reduce((a,b)=>a+b,0)/BOB_N,mx=Math.max(...r)-m,mn=Math.min(...r)-m,amp=(mx-mn)/2;if(!(amp>.002))return;
+  const sh=r.map(v=>(v-m)/amp),w=bobRec.prof?.2:1;
+  bobRec.prof=bobRec.prof?bobRec.prof.map((v,i)=>v+(sh[i]-v)*w):sh;bobRec.period+=(T-bobRec.period)*w;bobRec.amp+=(Math.min(.1,amp)-bobRec.amp)*w;bobRec.n++;
+  if(bobRec.n%4==0)try{localStorage.setItem(BOB_KEY,JSON.stringify(bobRec))}catch(e){}}
+// how far up the hand is right now, 0..1 (times its height): the recorded step while you use the stick, otherwise the old even bob
+let bobStick=0;
+function bobU(){if(bobStick>.02&&bobRec.prof&&bobRec.n>=3){const f=bobPh*BOB_N,i=f|0,k=f-i,p=bobRec.prof,v=p[i%BOB_N]*(1-k)+p[(i+1)%BOB_N]*k;
+    return(v*.5+.5)*Math.min(1,bobStick)*Math.max(.5,Math.min(2,bobRec.amp/.025))}
+  return Math.abs(Math.sin(walk))}
+function bobSway(){return bobStick>.02&&bobRec.prof&&bobRec.n>=3?Math.sin(bobSw*Math.PI*2)*Math.min(1,bobStick):Math.sin(walk*.5)}
 const ACCEL_T=1,STOP_T=.15,MOM_T=.1,STICK_SPEED=.75;   // stick / arrow keys: top speed .75 squares/s = 9 ft/s (a brisk walk)
 let velF=0,velS=0;
 const ramp=(v,t,dt)=>{const speeding=t!=0&&Math.sign(t)==Math.sign(v||t)&&Math.abs(t)>Math.abs(v),step=dt/(speeding?ACCEL_T:STOP_T);return v<t?Math.min(t,v+step):Math.max(t,v-step)};
@@ -926,6 +950,7 @@ function update(dt){
     if(Math.abs(momX)+Math.abs(momY)<1e-5)momX=momY=0}}   // momentum: it comes out over a moment, in the world direction it was going
   {const l=Math.hypot(f,s)||1;velF=ramp(velF,f/l,dt);velS=ramp(velS,s/l,dt)}
   if(velF||velS){const ox=px,oy=py;tryMove((dx*velF-dy*velS)*mv,(dy*velF+dx*velS)*mv);walk+=Math.hypot(px-ox,py-oy)*5}
+  bobStick=busy?0:Math.hypot(velF,velS);if(bobStick>.02){bobPh=(bobPh+dt/bobRec.period*Math.min(1.2,bobStick))%1;bobSw=(bobSw+dt/bobRec.period/2*Math.min(1.2,bobStick))%1}   // the stick: step along the recorded bob at your own pace
   for(let i=sprites.length-1;i>=0;i--){const sp=sprites[i];
     if(sp.t=='body'&&sp.badge&&Math.hypot(sp.x-px,sp.y-py)<.5){sp.badge=false;got++;score+=100;bag.push(sp.bi);flash=1;toast=1.4;toastMsg='ID BADGE +100';badgeT=badgeT>=0&&badgeT<3.35?Math.min(badgeT,.35):0;if(badgeCur!==sp.bi){badgeCur=sp.bi;badgeDarkLv=-1}}}
   flash=Math.max(0,flash-dt*3);
@@ -1222,7 +1247,7 @@ function badgeArt(){const badgeImg=badgeImgs[badgeCur],lv=Math.round(dk*24);if(l
     g.fillStyle=`rgba(4,6,12,${lv/24*.5})`;g.fillRect(0,0,BADGE.w,BADGE.h);g.globalCompositeOperation='source-over'}
   return badgeDark}
 function drawBadge(){
-  const k=Math.min(.88*H/BADGE.h,.7*W/BADGE.w),dw=BADGE.w*k,dh=BADGE.h*k,bob=Math.abs(Math.sin(walk))*-4,X0=-dw*(H>W?.42:.18);
+  const k=Math.min(.88*H/BADGE.h,.7*W/BADGE.w),dw=BADGE.w*k,dh=BADGE.h*k,bob=bobU()*-4,X0=-dw*(H>W?.42:.18);
   if(scan.on){                                    // trying a badge at the scanner: rise, move to the scanner, wave, lower
     const bi=bag[scan.i];if(badgeCur!==bi){badgeCur=bi;badgeDarkLv=-1}
     const im=badgeImgs[badgeCur];if(!im.complete||!im.naturalWidth)return;
@@ -1240,7 +1265,7 @@ function drawPhone(){
   if(phoneK<=.01||!devImg.complete||!devImg.naturalWidth)return;
   const e=1-(1-phoneK)**3,k0=Math.min(.74*H/DEV.h,.52*W/DEV.w),kB=Math.min(1.2*W/DEV.w,1.12*H/DEV.h),zb=bigK*bigK*(3-2*bigK),
     k=k0+(kB-k0)*zb,dw=DEV.w*k,dh=DEV.h*k;
-  const bob=Math.abs(Math.sin(walk))*-5*(1-zb*.6),sway=Math.sin(walk*.5)*4*(1-zb*.6);
+  const bob=bobU()*-5*(1-zb*.6),sway=bobSway()*4*(1-zb*.6);
   const X=(W-dw-W*.02)*(1-zb)+(W-dw)/2*zb+sway,up=H-dh*.95,down=H+8,Y=down+(up-down)*e+bob+drop;   // looking up leaves the device below
   const sx=X+DEV.sx*k,sy=Y+DEV.sy*k,sw=DEV.sw*k,sh=DEV.sh*k;dstat.phone++;devAt={X,Y,k,k0};
   phoneM=new DOMMatrix();phoneScr={x:sx,y:sy,w:sw,h:sh};
@@ -1594,7 +1619,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v123</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v124</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
