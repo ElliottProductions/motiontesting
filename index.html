@@ -504,7 +504,7 @@ const PUSH_MIN=.8,EASE_MIN=.25,EASE_HOLD=.12,SMOOTH_T=.15,STILL_E=.35,STILL_T=.3
 // TURN_RATE rad/s (~57°/s) pauses motion reading, pulls last at most PULL_MAX_T s (PULL_MOVE_MAX_T for a pull that moves you),
 // a pull moves you back only if the phone was held still REST_T s within REST_GAP ms before it started,
 // 'phone is still' = all-direction movement under STILL_E m/s² for STILL_T s (walking's bounce keeps it above), safety limit (s), squares per metre of phone travel
-let push=null,pull=null,portalV=0,moveDue=0,lastEnd=-1e9,eS=0,stillT=0,restUntil=0,stillAt=-1e9,coastV=0,walkOn=false,walkDir=1,flipT=0,truthDir=0,walkV=0,walkBase=0,eVref=1,walkTm=0,walkEndAt=-1e9,momX=0,momY=0,eV=0,lullT=0,realEndAt=-1e9,eVwalk=.8,cruiseV=.7,walkT=0,fBias=0,devBias=[0,0,0],calDone=false,cal=null,eF=0,stillF=0,mbuf=[],gl=null,aS=0,easeT=0,gUp=0,axSign=-1;   // axSign: -1 = flipped sensor (the phone tested); corrected automatically from gravity
+let push=null,pull=null,portalV=0,moveDue=0,lastEnd=-1e9,eS=0,stillT=0,restUntil=0,stillAt=-1e9,coastV=0,walkOn=false,walkDir=1,flipT=0,bE=0,bInT=0,bOutT=0,bigTurnAt=-1e9,truthDir=0,walkV=0,walkBase=0,eVref=1,walkTm=0,walkEndAt=-1e9,momX=0,momY=0,eV=0,lullT=0,realEndAt=-1e9,eVwalk=.8,cruiseV=.7,walkT=0,fBias=0,devBias=[0,0,0],calDone=false,cal=null,eF=0,stillF=0,mbuf=[],gl=null,aS=0,easeT=0,gUp=0,axSign=-1;   // axSign: -1 = flipped sensor (the phone tested); corrected automatically from gravity
 // ---------- motion test: what the sensors say, and what that does to your movement ----------
 const DLOG=[],DLOG_N=1400;let dlA=0,calNext=null,dbgDist=0;
 function onMotion(e){onMotionCore(e);
@@ -562,12 +562,17 @@ function onMotionCore(e){
   // While you keep stepping, your speed comes from your steps (your pace from the three-steps test, a bit more for bouncier steps),
   // so a turn or a jolt can't lose it. It ends when the steps stop.
   {const stepping=eV>Math.max(.3,eVwalk*.45)&&lullT<.1;   // a pause in the steps means you've stopped (slowing down doesn't)
+   // backward pull, measured on its own (never reset by the push/pull logic): a stop fades in a moment, walking backward keeps pulling
+   bE+=(a-bE)*(1-Math.exp(-dt/.25));if(turnRate>.8)bigTurnAt=now;
+   bOutT=!walkOn&&!turning&&turnRate<1&&bE<-.35?bOutT+dt:0;
    if(walkOn){
      if(!stepping){walkOn=false;walkEndAt=now;coastV=walkDir>0?Math.max(0,walkV)*.5:0;push=null;pull=null;ended(true)}
      else{   // your speed: what you started the walk at, rising and falling with how bouncy your steps are compared with then
        walkTm+=dt;if(walkTm<.6)eVref+=(eV-eVref)*(1-Math.exp(-dt/.3));
        // walking backward, then a strong forward push that keeps going (far beyond a backward step's wobble): you've switched to walking forward
        if(walkDir<0){flipT=aS>.8&&!turning?flipT+dt:0;if(flipT>=.2){walkDir=1;flipT=0;walkV=Math.max(.15,Math.min(walkV,.3));walkBase=cruiseV*.8;eVref=eV;walkTm=0}}else flipT=0;
+       // walking forward, then a strong backward pull that keeps going (well past slowing down), with no sharp turn just before: now walking backward
+       if(walkDir>0){bInT=bE<-.6&&!turning&&turnRate<.6&&now-bigTurnAt>1000?bInT+dt:0;if(bInT>=.35){walkDir=-1;bInT=0;walkV=.15;walkBase=cruiseV*.6;eVref=eV;walkTm=0}}else bInT=0;
        const tgt=walkBase*Math.max(.5,Math.min(1.5,Math.sqrt(eV/Math.max(.2,eVref))))*(turning?.75:1)*(aS*walkDir<-.5?.3:1);   // braking hard: ease right down (but keep walking if the steps go on)
        walkV+=(tgt-walkV)*(1-Math.exp(-dt/.4));push=null;pull=null;portalV=walkV*walkDir;moveDue+=walkV*walkDir*PORTAL_GAIN*dt;
        if(!turning)eVwalk+=(eV-eVwalk)*.002;return}}
@@ -580,8 +585,11 @@ function onMotionCore(e){
    else if(!turning&&stepping&&walkT>=.3&&pull&&pull.move&&pull.t>=.35&&pull.v<-.15&&aS<-.05&&now-walkEndAt>1500){
      walkOn=true;walkDir=-1;walkV=-pull.v;walkBase=Math.min(cruiseV*.7,Math.max(-pull.v,cruiseV*.5));eVref=eV;walkTm=0;
      push=null;pull=null;portalV=-walkV;moveDue-=walkV*PORTAL_GAIN*dt;return}
+   // straight from a forward walk (or standing) into walking backward: the backward pull keeps going for half a second, with steps
+   else if(!turning&&stepping&&bOutT>=.5){walkOn=true;walkDir=-1;walkV=.15;walkBase=cruiseV*.6;eVref=eV;walkTm=0;bOutT=0;
+     push=null;pull=null;portalV=-walkV;moveDue-=walkV*PORTAL_GAIN*dt;return}
    // still stepping just after a walk ended (a missed beat, slowing down): carry straight on the same way, no new speed-up needed
-   else if(!turning&&stepping&&walkT>=.2&&now-walkEndAt<1500&&walkBase>0){walkOn=true;walkV=Math.max(walkDir>0?coastV:0,walkV*.6);pull=null;push=null;walkTm=1;portalV=walkV*walkDir;moveDue+=walkV*walkDir*PORTAL_GAIN*dt;return}}
+   else if(!turning&&stepping&&walkT>=.2&&now-walkEndAt<1500&&walkBase>0&&bOutT<.2){walkOn=true;walkV=Math.max(walkDir>0?coastV:0,walkV*.6);pull=null;push=null;walkTm=1;portalV=walkV*walkDir;moveDue+=walkV*walkDir*PORTAL_GAIN*dt;return}}
   if(turning){pull=null;aS=0;easeT=0;lastEnd=now;
     // while you turn, forward movement eases off (it doesn't stop dead)
     if(push){push.t+=dt;if(push.vT==null)push.vT=push.v;push.v*=Math.exp(-dt/TURN_SLOW_T);coastV=Math.max(0,push.v);portalV=push.v;moveDue+=push.v*PORTAL_GAIN*dt}
@@ -1493,7 +1501,7 @@ if(!desertDone)buildDesert();else build();state='title';layout();needLayout=true
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v113</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v114</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
