@@ -577,10 +577,7 @@ const BACK_K=.95,BACK_RAMP=.15,BACK_PULL_GAIN=1.6,TILT_RATE=1.1,PUSH_MIN=.8,EASE
 let sideEase=0,sideEaseV=0,side=null,sideEnd=-1e9,sideRest=0,strafeOn=false,strafeDir=1,strafeV=0,strafeBase=0,latS=0,sBias=0,moveDueS=0,moveDoneS=0,rollRate=0,rollEl=null,rolling=false,rollHold=0,tiltRate=0,tilting=false,tiltEndT=0,tiltHold=0,tiltEl=null,moveDone=0,push=null,pull=null,portalV=0,moveDue=0,lastEnd=-1e9,eS=0,stillT=0,restUntil=0,stillAt=-1e9,coastV=0,walkOn=false,walkDir=1,flipT=0,bE=0,bInT=0,bOutT=0,bigTurnAt=-1e9,truthDir=0,walkV=0,walkBase=0,eVref=1,walkTm=0,walkEndAt=-1e9,momX=0,momY=0,eV=0,lullT=0,realEndAt=-1e9,eVwalk=.8,cruiseV=.7,walkT=0,fBias=0,devBias=[0,0,0],calDone=false,cal=null,eF=0,stillF=0,mbuf=[],gl=null,aS=0,easeT=0,gUp=0,axSign=-1;   // axSign: -1 = flipped sensor (the phone tested); corrected automatically from gravity
 // ---------- motion test: what the sensors say, and what that does to your movement ----------
 const DLOG=[],DLOG_N=1400;let dlA=0,dlS=0,calNext=null,dbgDist=0,dbgSide=0;
-function onMotion(e){const w0=walkOn,m0=moveDue;onMotionCore(e);
-  // not walking: a push or pull zooms the view instead of moving you. The zoom follows the push/pull detector (not the raw
-  // readings), so the sharp stop at the end of a swift push, and the phone settling back, never count as a pull (and vice versa).
-  if(!w0&&!walkOn){const dm=moveDue-m0;moveDue=m0;if(dm&&(state=='play'||state=='dbg')&&!turning&&!tilting){const m=dm/PORTAL_GAIN/(dm<0?BACK_PULL_GAIN:1);zd=Math.max(ZOOM_MIN,Math.min(ZOOM_MAX,zd+m))}}
+function onMotion(e){onMotionCore(e);
   if(state=='play'||state=='dbg'){const st=walkOn?(walkDir>0?6:7):strafeOn?10:side?9:turning?4:tilting||performance.now()<tiltHold?8:push?1:pull?(pull.ghost?3:pull.move?2:5):0;
     DLOG.push([performance.now(),dlA,aS,eV,eF,turnRate,portalV,st,walkT>.4?1:0,fBias,cruiseV,truthDir,dlS,strafeOn?strafeDir*strafeV:side?side.v:0]);if(DLOG.length>DLOG_N)DLOG.shift()}}
 function onMotionCore(e){
@@ -1588,7 +1585,7 @@ function drawDbg(){if(dbgEl.hidden)return;
   else if(v<0){const k=Math.min(1,-v/.6);g.fillStyle='#29f';g.fillRect(mx+2,mid,mW-4,(my+mh-2-mid)*k)}
   g.strokeStyle='#888';g.beginPath();g.moveTo(mx,mid);g.lineTo(mx+mW,mid);g.stroke();
   const last=DLOG[DLOG.length-1]||[];g.fillStyle='#cfe';
-  const lines=[`speed`,`${v.toFixed(2)}`,'',`moved`,`${dbgDist.toFixed(1)} ft`,`zoom ×${((ZOOM_EYE+zd)/ZOOM_EYE).toFixed(2)}`,'',`walking`,walkT>.4?'YES':'no','',`state`,['—','push','pull','settle','TURN','pull×','WALK','BACK','TILT','side','STRAFE'][last[7]||0],'',`pace`,cruiseV.toFixed(2),`offset`,fBias.toFixed(2),'',`${sens.rM.toFixed(0)} Hz`,calDone?'scanned':'not scanned',stepsCal?'steps:':'no steps',stepsCal?`b${stepsCal.bounce.toFixed(2)} p${stepsCal.pace.toFixed(2)}`:''];
+  const lines=[`speed`,`${v.toFixed(2)}`,'',`moved`,`${dbgDist.toFixed(1)} ft`,'',`walking`,walkT>.4?'YES':'no','',`state`,['—','push','pull','settle','TURN','pull×','WALK','BACK','TILT','side','STRAFE'][last[7]||0],'',`pace`,cruiseV.toFixed(2),`offset`,fBias.toFixed(2),'',`${sens.rM.toFixed(0)} Hz`,calDone?'scanned':'not scanned',stepsCal?'steps:':'no steps',stepsCal?`b${stepsCal.bounce.toFixed(2)} p${stepsCal.pace.toFixed(2)}`:''];
   lines.forEach((t,i)=>g.fillText(t,mx,my+mh+14+i*12))}
 
 const edEl=document.getElementById('ed'),edCv=document.getElementById('edCv'),eg=edCv.getContext('2d'),edWrap=document.getElementById('edWrap');
@@ -1754,7 +1751,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v150</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v151</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
