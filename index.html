@@ -1172,20 +1172,28 @@ function introScene(now){
     ctx.globalAlpha=1}}
 // ---------- ceiling lights: white strip panels painted flat on the ceiling (one per lamp square, running along its corridor) ----------
 const PANEL=pack(245,248,255),PANEL_L=.501,PANEL_W=.045;   // each panel runs the full square (12 ft), so lights in a row join into one line; ~1.1 ft wide (half-sizes in squares)
+// Each light is drawn as arms from the middle of its square out to the edges (E=1 W=2 N=4 S=8). A light runs the way it was set
+// in the editor (v 0: east-west, 1: north-south; lights with no setting run along their corridor). Where lines from both
+// directions meet in a square, that square shows just the arms that connect: a corner, a T or a cross.
+const ARM_E=1,ARM_W=2,ARM_N=4,ARM_S=8;
+function lampArms(lamps,n,isOpen){const at=new Map(),out=new Map();   // lamps: [{x,y,v}]
+  for(const l of lamps){let v=l.v;if(v!==0&&v!==1){const ew=isOpen(l.x-1,l.y)||isOpen(l.x+1,l.y),ns=isOpen(l.x,l.y-1)||isOpen(l.x,l.y+1);v=ns&&!ew?1:0}at.set(l.y*n+l.x,v)}
+  for(const l of lamps){const v=at.get(l.y*n+l.x),k=(x,y)=>at.get(y*n+x);
+    const cE=k(l.x+1,l.y)===0,cW=k(l.x-1,l.y)===0,cN=k(l.x,l.y-1)===1,cS=k(l.x,l.y+1)===1;   // neighbouring lights whose line comes into this square
+    let m;if((cE||cW)&&(cN||cS))m=(cE?ARM_E:0)|(cW?ARM_W:0)|(cN?ARM_N:0)|(cS?ARM_S:0);   // lines from both ways meet here: corner / T / cross
+    else m=v===0?ARM_E|ARM_W:ARM_N|ARM_S;   // a straight light across its square
+    out.set(l.y*n+l.x,m)}
+  return out}
 let lampGrid=null,lampKey='';
-function lampGridFor(){const ls=sprites.filter(s=>s.t=='lamp'),key=N+':'+ls.map(s=>s.x+','+s.y).join(';');if(key===lampKey)return lampGrid;lampKey=key;
+function lampGridFor(){const ls=sprites.filter(s=>s.t=='lamp'),key=N+':'+ls.map(s=>s.x+','+s.y+','+s.v).join(';');if(key===lampKey)return lampGrid;lampKey=key;
   lampGrid=ls.length?new Uint8Array(N*N):null;
-  const has=new Set(ls.map(s=>(s.y|0)*N+(s.x|0)));
-  for(const s of ls){const x=s.x|0,y=s.y|0,L=(xx,yy)=>has.has(yy*N+xx),o=(xx,yy)=>map[yy]?.[xx]===0;
-    const le=L(x-1,y)||L(x+1,y),ln=L(x,y-1)||L(x,y+1),ew=o(x-1,y)||o(x+1,y),ns=o(x,y-1)||o(x,y+1);
-    // which way it runs: toward the next light if there's one beside it (so lights in a row join up); otherwise along the corridor
-    lampGrid[y*N+x]=ln&&!le?2:le&&!ln?1:ns&&!ew?2:1}   // 1: runs east-west, 2: runs north-south
+  const arms=lampArms(ls.map(s=>({x:s.x|0,y:s.y|0,v:s.v})),N,(x,y)=>map[y]?.[x]===0);for(const[i,m]of arms)lampGrid[i]=m;
   return lampGrid}
 function ceilPanels(dX,dY,pX,pY){const G=lampGridFor();if(!G||HZ<=0)return;const top=(1-EYE)*F;
   for(let x=0;x<W;x++){const cam=2*x/W-1,rx=dX+pX*cam,ry=dY+pY*cam,zw=zb[x],yEnd=Math.min(Math.ceil(HZ),zw<1e8?Math.ceil(HZ-top/zw):Math.ceil(HZ));
     for(let y=0;y<yEnd;y++){const rd=top/(HZ-y);if(rd>=zw)break;const wx=px+rx*rd,wy=py+ry*rd,cx=wx|0,cy=wy|0;
-      if(cx<0||cy<0||cx>=N||cy>=N)continue;const g=G[cy*N+cx];if(!g)continue;const fx=wx-cx-.5,fy=wy-cy-.5;
-      if(g==1?(Math.abs(fx)<PANEL_L&&Math.abs(fy)<PANEL_W):(Math.abs(fy)<PANEL_L&&Math.abs(fx)<PANEL_W))buf[y*W+x]=PANEL}}}
+      if(cx<0||cy<0||cx>=N||cy>=N)continue;const g=G[cy*N+cx];if(!g)continue;const fx=wx-cx-.5,fy=wy-cy-.5,ax=Math.abs(fx),ay=Math.abs(fy);
+      if((ay<PANEL_W&&(ax<PANEL_W||(fx>0?g&ARM_E:g&ARM_W)))||(ax<PANEL_W&&(fy<0?g&ARM_N:g&ARM_S)))buf[y*W+x]=PANEL}}}
 function render(now){
   const bv=state=='play'?bobView():[0,0];   // with the stick: your recorded step's tip and twist
   HZ=H/2+(state=='play'?Math.max(-H*.75,Math.min(H*.75,F*Math.tan((tiltOn?pitch:0)+bv[0]))):0);   // looking up moves the horizon down the screen
@@ -1476,7 +1484,7 @@ function loadFloor(f){
   goal=[dr.x-dr.dx,dr.y-dr.dy];if(map[goal[1]]?.[goal[0]]!==0)return false;
   exitWall={x:dr.x,y:dr.y,dx:dr.dx,dy:dr.dy};
   bag=[];scan={on:false,i:0,t:0,res:null,blip:false,locked:false};door={open:false,denyT:0,openT:0};
-  sprites=(f.lamps||[]).filter(([x,y])=>map[y]?.[x]===0).map(([x,y])=>({x:x+.5,y:y+.5,t:'lamp'}));
+  sprites=(f.lamps||[]).filter(([x,y])=>map[y]?.[x]===0).map(([x,y,v])=>({x:x+.5,y:y+.5,t:'lamp',v}));
   const ppl=(f.people||[]).filter(([x,y,b])=>map[y]?.[x]===0&&b>=1&&b<=5).slice(0,5);
   for(const[x,y,b]of ppl)sprites.push({x:x+.5,y:y+.5,t:'body',badge:true,bi:b-1});
   for(const[x,y]of(f.robots||[]))if(map[y]?.[x]===0)sprites.push({x:x+.5,y:y+.5,t:'robot',st:0,back:0,v:0,face:Math.random()*Math.PI*2});robDist=null;robDistAt=-1;
@@ -1551,7 +1559,7 @@ const edHints={pan:'Drag to scroll around a big floor.',floor:'Tap or drag to op
   w:'Tap or drag to build walls with this photo.',door:'Tap a wall next to a corridor to put the elevator door (and its card scanner) there. Tap it again to turn it to face another corridor.',
   start:'Tap a corridor square to start there. Tap again to turn the starting direction.',
   person:'Tap a corridor square to lay a person there with the next free ID badge. Tap them again to switch badge (after 5 they are removed). Badges 4 and 5 (gold ring) open the door.',
-  screen:'Tap a corridor square to hang a ceiling screen. Tap again to turn it, a third time to remove it.',lamp:'Tap a corridor square to add or remove a ceiling light panel.',robot:'Tap a corridor square to put a dormant robot there. Tap it again to remove it.',
+  screen:'Tap a corridor square to hang a ceiling screen. Tap again to turn it, a third time to remove it.',lamp:'Tap a corridor square to add a ceiling light (east-west). Tap again to turn it north-south, a third time to remove it. Lights in neighbouring squares join up; where lines meet they form a corner, T or cross.',robot:'Tap a corridor square to put a dormant robot there. Tap it again to remove it.',
   erase:'Tap a square to remove the door, start, person, screen, lamp or robot on it.'};
 let ed={floors:[],cur:0,tool:'w1',zoom:1,painting:false,last:-1,tapCount:new Map()};
 const D4=[[1,0],[0,1],[-1,0],[0,-1]];
@@ -1613,7 +1621,9 @@ function edDraw(){
   if(f.door){const{x,y,dx,dy}=f.door,X=x*c,Y=y*c;g.strokeStyle='#4dff8a';g.lineWidth=Math.max(2,c*.1);g.strokeRect(X+1,Y+1,c-2,c-2);
     const cx=X+c/2-dx*c*.38,cy=Y+c/2-dy*c*.38;g.fillStyle='#4dff8a';g.beginPath();g.moveTo(cx-dx*c*.2,cy-dy*c*.2);g.lineTo(cx+dy*c*.2,cy-dx*c*.2);g.lineTo(cx-dy*c*.2,cy+dx*c*.2);g.closePath();g.fill()}
   for(const[x,y]of(f.robots||[])){if(ROBOT_IMG.complete&&ROBOT_IMG.naturalWidth){const w=c*.92,h=w*ROB_H/ROB_W;g.drawImage(ROBOT_IMG,x*c+(c-w)/2,y*c+(c-h)/2,w,h)}else{g.fillStyle='#9aa';g.fillRect(x*c+c*.2,y*c+c*.35,c*.6,c*.3)}}
-  for(const[x,y]of f.lamps){g.fillStyle='#ffe27a';g.beginPath();g.arc(x*c+c/2,y*c+c/2,Math.max(1.5,c*.1),0,7);g.fill()}
+  {const arms=lampArms(f.lamps.map(([x,y,v])=>({x,y,v})),f.n,(x,y)=>x>=0&&y>=0&&x<f.n&&y<f.n&&f.cells[y*f.n+x]==='0'),w=Math.max(2,c*.16);g.fillStyle='#fff6c8';
+   for(const[i,m]of arms){const x=i%f.n,y=i/f.n|0,cx=x*c+c/2,cy=y*c+c/2;g.fillRect(cx-w/2,cy-w/2,w,w);
+     if(m&ARM_E)g.fillRect(cx,cy-w/2,c/2,w);if(m&ARM_W)g.fillRect(x*c,cy-w/2,c/2,w);if(m&ARM_N)g.fillRect(cx-w/2,y*c,w,c/2);if(m&ARM_S)g.fillRect(cx-w/2,cy,w,c/2)}}
   for(const[x,y,v]of f.screens){g.fillStyle='#fff';const w=Math.max(2,c*.18),l=c*.8;
     if(v)g.fillRect(x*c+c*.1,y*c+c/2-w/2,l,w);else g.fillRect(x*c+c/2-w/2,y*c+c*.1,w,l)}
   for(const[x,y,b]of f.people){const X=x*c+c/2,Y=y*c+c/2,r=c*.34;g.fillStyle='#8e1f2a';g.beginPath();g.arc(X,Y,r,0,7);g.fill();
@@ -1661,7 +1671,7 @@ function edApply(x,y,first){
   else if(t=='screen'){const s=f.screens.find(p=>p[0]==x&&p[1]==y),k=x+','+y;
     if(!s){const ew=isOpen(f,x-1,y)||isOpen(f,x+1,y),ns=isOpen(f,x,y-1)||isOpen(f,x,y+1);f.screens.push([x,y,ns&&!ew?1:0]);ed.tapCount.set(k,1)}
     else if(ed.tapCount.get(k)==1){s[2]^=1;ed.tapCount.set(k,2)}else{f.screens=f.screens.filter(p=>p!==s);ed.tapCount.delete(k)}}
-  else if(t=='lamp'){const l=f.lamps.find(p=>p[0]==x&&p[1]==y);if(l)f.lamps=f.lamps.filter(p=>p!==l);else f.lamps.push([x,y])}
+  else if(t=='lamp'){const l=f.lamps.find(p=>p[0]==x&&p[1]==y);if(!l)f.lamps.push([x,y,0]);else if(l[2]!==1)l[2]=1;else f.lamps=f.lamps.filter(p=>p!==l)}   // place east-west, turn north-south, remove
   else if(t=='robot'){f.robots=f.robots||[];const r=f.robots.find(p=>p[0]==x&&p[1]==y);if(r)f.robots=f.robots.filter(p=>p!==r);else f.robots.push([x,y])}
   else if(t=='erase')edRemoveItems(f,x,y)}
 let edToastT=0;function toastEd(m){const h=document.getElementById('edHint');h.textContent=m;clearTimeout(edToastT);edToastT=setTimeout(edHint,2500)}
@@ -1704,7 +1714,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v138</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v139</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
