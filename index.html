@@ -322,7 +322,7 @@ const SPRE={lamp:new Uint16Array(T*T).fill(256)};
 
 // ---------- ceiling screens: scale, geometry, video and positional audio ----------
 // Scale: the camera sits at half wall height. Eyes at 6 ft => 1 map square = 12 ft (walls 12 ft tall).
-const MAPCS=1.13,FT=12,EYE=.5,HEAR_FT=80,MAIN_FT=55,SCREEN_GAP=20/FT;     // clearly heard up to 55 ft, faintly out to 80 ft; screens at least 20 ft apart (two can be heard at once)
+const MAPCS=1.6,FT=12,EYE=.5,HEAR_FT=80,MAIN_FT=55,SCREEN_GAP=20/FT;     // clearly heard up to 55 ft, faintly out to 80 ft; screens at least 20 ft apart (two can be heard at once)
 const SWID=.7,FL=.39,TIL=20*Math.PI/180,ZT=.98,ZB=ZT-FL*Math.cos(TIL),KB=FL*Math.sin(TIL),ZC=(ZT+ZB)/2;
 const VW=256,VH=144,vcv=document.createElement('canvas');vcv.width=VW;vcv.height=VH;
 const vctx=vcv.getContext('2d',{willReadFrequently:true});
@@ -1444,7 +1444,7 @@ function warpQuad(img,iw,ih,Q,n,cx2=ctx){const ctx=cx2;
 function quadPath(Q,r){const m=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2],s=m(Q[0],Q[1]);ctx.beginPath();ctx.moveTo(s[0],s[1]);
   for(let i=1;i<=4;i++){const a=Q[i%4],b=Q[(i+1)%4];ctx.arcTo(a[0],a[1],b[0],b[1],r)}ctx.closePath()}
 const devDark=document.createElement('canvas');let devDarkLv=-1;
-const MAP_OPEN='#1c3f9e',MAP_YOU='#8fdcff';   // device map: open floor dark blue, you light blue
+const MAP_OPEN='#2c5ccc',MAP_YOU='#8fdcff';   // device map: open floor dark blue, you light blue
 const mapCv=document.createElement('canvas'),mapCtx=mapCv.getContext('2d'),glowA=document.createElement('canvas'),glowB=document.createElement('canvas');
 function deviceArt(){const lv=Math.round(dk*24);if(lv==0)return devImg;
   if(lv!=devDarkLv&&devGlow.complete){devDarkLv=lv;devDark.width=DEV.w;devDark.height=DEV.h;const g=devDark.getContext('2d');
@@ -1938,7 +1938,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v164</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v165</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
