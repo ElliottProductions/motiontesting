@@ -449,7 +449,7 @@ function buildDesert(){riseAt=0;
   // the singing bush: one of them, picked at random from those far away (over ~250 ft); moved to the middle of its square for the box
   const far=sprites.filter(b=>Math.hypot(b.x-px,b.y-py)*FT>250&&b.x>3&&b.y>3&&b.x<N-3&&b.y<N-3);
   const sb=far.length?far[Math.random()*far.length|0]:sprites.reduce((a,b)=>Math.hypot(b.x-px,b.y-py)>Math.hypot(a.x-px,a.y-py)?b:a);
-  sb.song=true;sb.t='radio';sb.wq=.3;sb.hq=.3*RAD_H/RAD_W;sb.x=Math.floor(sb.x)+.5;sb.y=Math.floor(sb.y)+.5;songAt={x:sb.x,y:sb.y};
+  sb.song=true;sb.t='radio';sb.wq=.15;sb.hq=.15*RAD_H/RAD_W;   /* half its old size */sb.x=Math.floor(sb.x)+.5;sb.y=Math.floor(sb.y)+.5;songAt={x:sb.x,y:sb.y};
   seen=new Uint8Array(N*N);mapOX=mapOY=0;badgeT=-1;box=null;inDesert=true;t0=performance.now()}
 function build(){box=null;inDesert=false;pocketT=-1;if(!songHeld){songStop();songAt=null;radioObj=null}
   {const plan=floorPlan(floor);if(plan&&loadFloor(plan))return}   // a floor you designed
@@ -1866,7 +1866,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v157</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v158</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
