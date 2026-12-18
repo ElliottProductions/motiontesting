@@ -198,6 +198,18 @@ const BUSH_W=256,BUSH_H=160;let BUSH=null;
   const f=new Uint32Array(a.length);for(let y=0;y<BUSH_H;y++)for(let x=0;x<BUSH_W;x++)f[y*BUSH_W+x]=a[y*BUSH_W+BUSH_W-1-x];BUSH=[a,f]};im.src='bush.png'}
 // the radio (the song's source): 200x225 with soft transparency at the bottom, as if half sunk in the sand
 const RAD_W=200,RAD_H=225;let RADIO=null;
+// the robot: lying dormant (0), standing up (1-3), standing facing you (4), standing turned to your left (5; mirrored for your right)
+// sizes in squares, matched by the width of its head (~1.3 ft) in every picture: ~2 ft tall lying down, ~4 ft standing; hc: where the head's middle is across the picture
+const ROBF=[['robot.png',320,126,.421,.166,.598],['robot1.png',320,198,.417,.258,.402],['robot2.png',212,200,.313,.295,.508],['robot3.png',128,200,.201,.314,.58],['robot4.png',111,200,.183,.328,.518],['robotL.png',110,200,.178,.323,.553]]
+  .map(([src,w,h,wq,hq,hc])=>{const o={w,h,wq,hq,hc,px:null,img:new Image()};o.img.onload=()=>{const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.drawImage(o.img,0,0,w,h);
+    o.px=new Uint32Array(g.getImageData(0,0,w,h).data.buffer).slice();if(src=='robot.png'&&typeof edOpen!='undefined'&&edOpen)edDraw()};o.img.src=src;return o});
+const ROBOT_IMG=ROBF[0].img,ROB_W=320,ROB_H=126;
+const ROB_WAKE=2.5,ROB_FRAME_T=.55,ROB_TURN=1.2;   // wakes when you're within 30 ft and it's in view; each stand-up picture shows ~0.55 s; turns at ~70°/s
+function robotsStep(dt){for(const r of sprites){if(r.t!='robot')continue;const d=Math.hypot(px-r.x,py-r.y);
+  if(r.st==0){if(r.seen&&d<ROB_WAKE)r.st=.001;continue}
+  if(r.st<4){r.st=Math.min(4,r.st+dt/ROB_FRAME_T);continue}
+  let df=Math.atan2(py-r.y,px-r.x)-r.face;df=Math.atan2(Math.sin(df),Math.cos(df));   // standing: turn to face you
+  r.face+=Math.sign(df)*Math.min(Math.abs(df),ROB_TURN*dt)}}
 {const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=RAD_W;c.height=RAD_H;const g=c.getContext('2d');g.drawImage(im,0,0);
   RADIO=new Uint32Array(g.getImageData(0,0,RAD_W,RAD_H).data.buffer).slice()};im.src='radio.png'}
 // sand: rippled, speckled 256px tile
@@ -1113,11 +1125,19 @@ function render(now){
   const inv=1/(pX*dY-dX*pY);
   const list=sprites.map(s=>{const sx=s.x-px,sy=s.y-py;return{s,tx:inv*(dY*sx-dX*sy),ty:inv*(-pY*sx+pX*sy)}}).filter(o=>o.ty>.1).sort((a,b)=>b.ty-a.ty);
   for(const o of list){
-    if(o.s.t=='radio'){if(!RADIO)continue;const sw=o.s.wq*F/o.ty,sh=o.s.hq*F/o.ty,scx=W/2*(1+o.tx/o.ty),bot=HZ+EYE*F/o.ty+sh*.04,top=bot-sh;   // sits a touch into the sand
+    if(o.s.t=='radio'||o.s.t=='robot'){const rb=o.s.t=='robot';let TX=RADIO,TW=RAD_W,TH=RAD_H,wq=o.s.wq,hq=o.s.hq,hc=.5,flip=false;
+      if(rb){let fi=Math.min(4,Math.floor(o.s.st));
+        if(fi==4){const fx=Math.cos(o.s.face),fy=Math.sin(o.s.face),vx=px-o.s.x,vy=py-o.s.y,vl=Math.hypot(vx,vy)||1;   // which way it faces, as you see it
+          if((fx*vx+fy*vy)/vl<Math.cos(.45)){fi=5;flip=(fx*-dY+fy*dX)>0}}   // turned away from you: the turning picture, mirrored if it's turned to your right
+        const R=ROBF[fi];if(!R.px)continue;TX=R.px;TW=R.w;TH=R.h;wq=R.wq;hq=R.hq;hc=flip?1-R.hc:R.hc}
+      if(!TX)continue;
+      const sw=wq*F/o.ty,sh=hq*F/o.ty,scx=W/2*(1+o.tx/o.ty)+(rb?(.5-hc)*sw:0),bot=HZ+EYE*F/o.ty+sh*(rb?.01:.04),top=bot-sh;   // the radio sits a touch into the sand; the robot keeps its head over its spot
+      const lk=dk>0?lightAt(o.ty)*256|0:256;   // in the dim data hall: darker further away, like the people
       const x0=Math.max(0,Math.ceil(scx-sw/2)),x1=Math.min(W,scx+sw/2),y0=Math.max(0,Math.ceil(top)),y1=Math.min(H,bot);
-      for(let x=x0;x<x1;x++){if(o.ty>=zb[x])continue;o.s.seen=true;const tx=Math.min(RAD_W-1,((x-(scx-sw/2))*RAD_W/sw)|0);
-        for(let y=y0;y<y1;y++){const c=RADIO[Math.min(RAD_H-1,((y-top)*RAD_H/sh)|0)*RAD_W+tx],al=c>>>24;if(al<8)continue;const i=y*W+x;
-          if(al>247){buf[i]=(c|0xff000000)>>>0;continue}const p=buf[i],k=al,q=256-k;   // RADIO is RGBA bytes (little-endian: A B G R)
+      for(let x=x0;x<x1;x++){if(o.ty>=zb[x])continue;o.s.seen=true;let tx=Math.min(TW-1,((x-(scx-sw/2))*TW/sw)|0);if(flip)tx=TW-1-tx;
+        for(let y=y0;y<y1;y++){let c=TX[Math.min(TH-1,((y-top)*TH/sh)|0)*TW+tx];const al=c>>>24;if(al<8)continue;const i=y*W+x;
+          if(lk<256)c=((c&0xff000000)|((((c>>16)&255)*lk>>8)<<16)|((((c>>8)&255)*lk>>8)<<8)|((c&255)*lk>>8))>>>0;
+          if(al>247){buf[i]=(c|0xff000000)>>>0;continue}const p=buf[i],k=al,q=256-k;   // RGBA bytes (little-endian: A B G R)
           buf[i]=(0xff000000|((((p>>16)&255)*q+((c>>16)&255)*k)>>8<<16)|((((p>>8)&255)*q+((c>>8)&255)*k)>>8<<8)|(((p&255)*q+(c&255)*k)>>8))>>>0}}
       continue}
     if(o.s.t=='bush'){if(!BUSH)continue;const tex=BUSH[o.s.fl],sw=o.s.wq*F/o.ty,sh=o.s.hq*F/o.ty,scx=W/2*(1+o.tx/o.ty),bot=HZ+EYE*F/o.ty,top=bot-sh;
@@ -1280,6 +1300,7 @@ function loop(now){
   if(badgeT>=0){badgeT+=dt;if(badgeT>3.7)badgeT=-1}
   grabVideo();updateAudio();
   if(bigOn&&(velF>.05||walkOn||portalV>.1))bigOn=false;   // start walking forward: lower the device back down
+  if(state=='play')robotsStep(dt);
   mapDT=dt;bigK=Math.max(0,Math.min(1,bigK+(bigOn?1:-1)*dt*3.5));
   phoneK=Math.max(0,Math.min(1,phoneK+(showMap&&state=='play'&&!scan.on&&!door.open?1:-1)*dt*4));
   dk=inDesert?0:darkOn?Math.min(1,dk+dt*1.6):Math.max(0,dk-dt*1.6);toast=Math.max(0,toast-dt);
@@ -1293,7 +1314,7 @@ function loop(now){
 // ======================= designed floors + floor editor =======================
 // Floor format (also the share code): {n, c:"n*n chars: 0 corridor, 1-5 wall photo, D elevator door",
 //   door:{x,y,dx,dy} (dx,dy: from the square in front of the door into the door), start:{x,y,d} (d 0=E 1=S 2=W 3=N),
-//   people:[[x,y,badge 1-5]], screens:[[x,y,v]] (v 0: screen faces along E-W, 1: along N-S), lamps:[[x,y]]}
+//   people:[[x,y,badge 1-5]], screens:[[x,y,v]] (v 0: screen faces along E-W, 1: along N-S), lamps:[[x,y]], robots:[[x,y]] (dormant robots)}
 const FLKEY='eidola.floors.v1',USEKEY='eidola.useMine';
 let myFloors=[],bakedFloors=[],useMine=true,edOpen=false;
 try{const a=JSON.parse(localStorage.getItem(FLKEY)||'[]');if(Array.isArray(a))myFloors=a.filter(validFloor)}catch(e){}
@@ -1323,6 +1344,7 @@ function loadFloor(f){
   sprites=(f.lamps||[]).filter(([x,y])=>map[y]?.[x]===0).map(([x,y])=>({x:x+.5,y:y+.5,t:'lamp'}));
   const ppl=(f.people||[]).filter(([x,y,b])=>map[y]?.[x]===0&&b>=1&&b<=5).slice(0,5);
   for(const[x,y,b]of ppl)sprites.push({x:x+.5,y:y+.5,t:'body',badge:true,bi:b-1});
+  for(const[x,y]of(f.robots||[]))if(map[y]?.[x]===0)sprites.push({x:x+.5,y:y+.5,t:'robot',st:0,face:Math.random()*Math.PI*2});
   total=ppl.length;got=0;
   screens=(f.screens||[]).filter(([x,y])=>map[y]?.[x]===0).map(([x,y,v])=>({x:x+.5,y:y+.5,nx:v?0:1,ny:v?1:0}));
   seen=new Uint8Array(N*N);mapOX=mapOY=0;badgeT=-1;
@@ -1389,21 +1411,21 @@ function drawDbg(){if(dbgEl.hidden)return;
 
 const edEl=document.getElementById('ed'),edCv=document.getElementById('edCv'),eg=edCv.getContext('2d'),edWrap=document.getElementById('edWrap');
 const edTools=[['pan','✋','Scroll'],['floor','','Corridor'],['w1','','Wall 1'],['w2','','Wall 2'],['w3','','Wall 3'],['w4','','Wall 4'],['w5','','Wall 5'],
-  ['door','','Elevator'],['start','➤','Start'],['person','●','Person'],['screen','▭','Screen'],['lamp','✺','Lamp'],['erase','✕','Remove']];
+  ['door','','Elevator'],['start','➤','Start'],['person','●','Person'],['screen','▭','Screen'],['lamp','✺','Lamp'],['robot','⚙','Robot'],['erase','✕','Remove']];
 const edHints={pan:'Drag to scroll around a big floor.',floor:'Tap or drag to open up corridor. The outer edge always stays wall.',
   w:'Tap or drag to build walls with this photo.',door:'Tap a wall next to a corridor to put the elevator door (and its card scanner) there. Tap it again to turn it to face another corridor.',
   start:'Tap a corridor square to start there. Tap again to turn the starting direction.',
   person:'Tap a corridor square to lay a person there with the next free ID badge. Tap them again to switch badge (after 5 they are removed). Badges 4 and 5 (gold ring) open the door.',
-  screen:'Tap a corridor square to hang a ceiling screen. Tap again to turn it, a third time to remove it.',lamp:'Tap a corridor square to add or remove a ceiling lamp.',
-  erase:'Tap a square to remove the door, start, person, screen or lamp on it.'};
+  screen:'Tap a corridor square to hang a ceiling screen. Tap again to turn it, a third time to remove it.',lamp:'Tap a corridor square to add or remove a ceiling lamp.',robot:'Tap a corridor square to put a dormant robot there. Tap it again to remove it.',
+  erase:'Tap a square to remove the door, start, person, screen, lamp or robot on it.'};
 let ed={floors:[],cur:0,tool:'w1',zoom:1,painting:false,last:-1,tapCount:new Map()};
 const D4=[[1,0],[0,1],[-1,0],[0,-1]];
 const isB=(f,x,y)=>x==0||y==0||x==f.n-1||y==f.n-1;
 const cell=(f,x,y)=>f.cells[y*f.n+x];
 const isOpen=(f,x,y)=>x>=0&&y>=0&&x<f.n&&y<f.n&&f.cells[y*f.n+x]=='0';
 function toEdit(o){return{n:o.n,cells:o.c.split(''),door:o.door?{...o.door}:null,start:o.start?{...o.start}:null,
-  people:(o.people||[]).map(a=>a.slice()),screens:(o.screens||[]).map(a=>a.slice()),lamps:(o.lamps||[]).map(a=>a.slice())}}
-function toStore(f){return{n:f.n,c:f.cells.join(''),door:f.door,start:f.start,people:f.people,screens:f.screens,lamps:f.lamps}}
+  people:(o.people||[]).map(a=>a.slice()),screens:(o.screens||[]).map(a=>a.slice()),lamps:(o.lamps||[]).map(a=>a.slice()),robots:(o.robots||[]).map(a=>a.slice())}}
+function toStore(f){return{n:f.n,c:f.cells.join(''),door:f.door,start:f.start,people:f.people,screens:f.screens,lamps:f.lamps,robots:f.robots||[]}}
 function edGen(n,maze){
   const m=Array.from({length:n},()=>Array(n).fill(1));
   if(maze){const st=[[1,1]];m[1][1]=0;
@@ -1411,7 +1433,7 @@ function edGen(n,maze){
       if(!nb.length){st.pop();continue}const[dx,dy]=nb[Math.random()*nb.length|0];m[cy+dy/2][cx+dx/2]=0;m[cy+dy][cx+dx]=0;st.push([cx+dx,cy+dy])}
     for(let y=1;y<n-1;y++)for(let x=1;x<n-1;x++)if(m[y][x]&&(x+y)%2&&Math.random()<.08)m[y][x]=0}
   else for(let y=1;y<n-1;y++)for(let x=1;x<n-1;x++)m[y][x]=0;
-  const f={n,cells:m.flat().map(v=>v?(maze?String(1+(Math.random()*5|0)):'1'):'0'),door:null,start:null,people:[],screens:[],lamps:[]};
+  const f={n,cells:m.flat().map(v=>v?(maze?String(1+(Math.random()*5|0)):'1'):'0'),door:null,start:null,people:[],screens:[],lamps:[],robots:[]};
   f.start={x:1,y:1,d:isOpen(f,2,1)?0:1};
   for(let y=1;y<n-1;y++)for(let x=1;x<n-1;x++)if(isOpen(f,x,y)&&x%4==1&&y%4==1)f.lamps.push([x,y]);
   if(maze){
@@ -1455,6 +1477,7 @@ function edDraw(){
     else{const t=ch=='D'?6:+ch;if(at)g.drawImage(atlas,0,(t-1)*2*256,256,256,X,Y,c,c);else{g.fillStyle=['#556','#467','#455','#565','#546','#3a4'][t-1];g.fillRect(X,Y,c,c)}}}
   if(f.door){const{x,y,dx,dy}=f.door,X=x*c,Y=y*c;g.strokeStyle='#4dff8a';g.lineWidth=Math.max(2,c*.1);g.strokeRect(X+1,Y+1,c-2,c-2);
     const cx=X+c/2-dx*c*.38,cy=Y+c/2-dy*c*.38;g.fillStyle='#4dff8a';g.beginPath();g.moveTo(cx-dx*c*.2,cy-dy*c*.2);g.lineTo(cx+dy*c*.2,cy-dx*c*.2);g.lineTo(cx-dy*c*.2,cy+dx*c*.2);g.closePath();g.fill()}
+  for(const[x,y]of(f.robots||[])){if(ROBOT_IMG.complete&&ROBOT_IMG.naturalWidth){const w=c*.92,h=w*ROB_H/ROB_W;g.drawImage(ROBOT_IMG,x*c+(c-w)/2,y*c+(c-h)/2,w,h)}else{g.fillStyle='#9aa';g.fillRect(x*c+c*.2,y*c+c*.35,c*.6,c*.3)}}
   for(const[x,y]of f.lamps){g.fillStyle='#ffe27a';g.beginPath();g.arc(x*c+c/2,y*c+c/2,Math.max(1.5,c*.1),0,7);g.fill()}
   for(const[x,y,v]of f.screens){g.fillStyle='#fff';const w=Math.max(2,c*.18),l=c*.8;
     if(v)g.fillRect(x*c+c*.1,y*c+c/2-w/2,l,w);else g.fillRect(x*c+c/2-w/2,y*c+c*.1,w,l)}
@@ -1482,7 +1505,7 @@ function edCheck(){
 function edAt(e){const r=edCv.getBoundingClientRect(),c=edCellSize(),x=Math.floor((e.clientX-r.left)/c),y=Math.floor((e.clientY-r.top)/c),f=edCur();
   return x>=0&&y>=0&&x<f.n&&y<f.n?[x,y]:null}
 function edRemoveItems(f,x,y,keepDoor){
-  f.people=f.people.filter(p=>!(p[0]==x&&p[1]==y));f.screens=f.screens.filter(p=>!(p[0]==x&&p[1]==y));f.lamps=f.lamps.filter(p=>!(p[0]==x&&p[1]==y));
+  f.people=f.people.filter(p=>!(p[0]==x&&p[1]==y));f.screens=f.screens.filter(p=>!(p[0]==x&&p[1]==y));f.lamps=f.lamps.filter(p=>!(p[0]==x&&p[1]==y));f.robots=(f.robots||[]).filter(p=>!(p[0]==x&&p[1]==y));
   if(f.start&&f.start.x==x&&f.start.y==y)f.start=null;
   if(!keepDoor&&f.door&&f.door.x==x&&f.door.y==y){f.door=null;if(f.cells[y*f.n+x]=='D')f.cells[y*f.n+x]='1'}}
 function edApply(x,y,first){
@@ -1504,6 +1527,7 @@ function edApply(x,y,first){
     if(!s){const ew=isOpen(f,x-1,y)||isOpen(f,x+1,y),ns=isOpen(f,x,y-1)||isOpen(f,x,y+1);f.screens.push([x,y,ns&&!ew?1:0]);ed.tapCount.set(k,1)}
     else if(ed.tapCount.get(k)==1){s[2]^=1;ed.tapCount.set(k,2)}else{f.screens=f.screens.filter(p=>p!==s);ed.tapCount.delete(k)}}
   else if(t=='lamp'){const l=f.lamps.find(p=>p[0]==x&&p[1]==y);if(l)f.lamps=f.lamps.filter(p=>p!==l);else f.lamps.push([x,y])}
+  else if(t=='robot'){f.robots=f.robots||[];const r=f.robots.find(p=>p[0]==x&&p[1]==y);if(r)f.robots=f.robots.filter(p=>p!==r);else f.robots.push([x,y])}
   else if(t=='erase')edRemoveItems(f,x,y)}
 let edToastT=0;function toastEd(m){const h=document.getElementById('edHint');h.textContent=m;clearTimeout(edToastT);edToastT=setTimeout(edHint,2500)}
 let edDirty=0;function edChanged(){edDraw();edCheck();clearTimeout(edDirty);edDirty=setTimeout(edSave,250)}
@@ -1521,7 +1545,7 @@ $('edSize').onchange=e=>{const n=+e.target.value,o=edCur(),f=edGen(n,false);
   const inside=(x,y)=>x>0&&y>0&&x<n-1&&y<n-1;
   f.start=o.start&&inside(o.start.x,o.start.y)?{...o.start}:f.start;
   f.door=o.door&&o.door.x<n-1&&o.door.y<n-1&&inside(o.door.x-o.door.dx,o.door.y-o.door.dy)?{...o.door}:null;if(f.door)f.cells[f.door.y*n+f.door.x]='D';
-  f.people=o.people.filter(p=>inside(p[0],p[1]));f.screens=o.screens.filter(p=>inside(p[0],p[1]));f.lamps=o.lamps.filter(p=>inside(p[0],p[1]));
+  f.people=o.people.filter(p=>inside(p[0],p[1]));f.screens=o.screens.filter(p=>inside(p[0],p[1]));f.lamps=o.lamps.filter(p=>inside(p[0],p[1]));f.robots=(o.robots||[]).filter(p=>inside(p[0],p[1]));
   ed.floors[ed.cur]=f;edChanged()};
 $('edRand').onclick=()=>{ed.floors[ed.cur]=edGen(edCur().n,true);edChanged()};
 $('edClear').onclick=()=>{ed.floors[ed.cur]=edGen(edCur().n,false);edChanged()};
@@ -1545,7 +1569,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v119</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v120</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
