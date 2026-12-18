@@ -577,7 +577,7 @@ const BACK_K=.95,BACK_RAMP=.15,BACK_PULL_GAIN=1.6,TILT_RATE=1.1,PUSH_MIN=.8,EASE
 let sideEase=0,sideEaseV=0,side=null,sideEnd=-1e9,sideRest=0,strafeOn=false,strafeDir=1,strafeV=0,strafeBase=0,latS=0,sBias=0,moveDueS=0,moveDoneS=0,rollRate=0,rollEl=null,rolling=false,rollHold=0,tiltRate=0,tilting=false,tiltEndT=0,tiltHold=0,tiltEl=null,moveDone=0,push=null,pull=null,portalV=0,moveDue=0,lastEnd=-1e9,eS=0,stillT=0,restUntil=0,stillAt=-1e9,coastV=0,walkOn=false,walkDir=1,flipT=0,bE=0,bInT=0,bOutT=0,bigTurnAt=-1e9,truthDir=0,walkV=0,walkBase=0,eVref=1,walkTm=0,walkEndAt=-1e9,momX=0,momY=0,eV=0,lullT=0,realEndAt=-1e9,eVwalk=.8,cruiseV=.7,walkT=0,fBias=0,devBias=[0,0,0],calDone=false,cal=null,eF=0,stillF=0,mbuf=[],gl=null,aS=0,easeT=0,gUp=0,axSign=-1;   // axSign: -1 = flipped sensor (the phone tested); corrected automatically from gravity
 // ---------- motion test: what the sensors say, and what that does to your movement ----------
 const DLOG=[],DLOG_N=1400;let dlA=0,dlS=0,calNext=null,dbgDist=0,dbgSide=0;
-function onMotion(e){onMotionCore(e);
+function onMotion(e){const w0=walkOn,m0=moveDue;onMotionCore(e);if(!w0&&!walkOn)moveDue=m0;   // not walking: a push or pull zooms the view instead of moving you
   if(state=='play'||state=='dbg'){const st=walkOn?(walkDir>0?6:7):strafeOn?10:side?9:turning?4:tilting||performance.now()<tiltHold?8:push?1:pull?(pull.ghost?3:pull.move?2:5):0;
     DLOG.push([performance.now(),dlA,aS,eV,eF,turnRate,portalV,st,walkT>.4?1:0,fBias,cruiseV,truthDir,dlS,strafeOn?strafeDir*strafeV:side?side.v:0]);if(DLOG.length>DLOG_N)DLOG.shift()}}
 function onMotionCore(e){
@@ -610,7 +610,8 @@ function onMotionCore(e){
   const a=fwdA,now=performance.now(),dt=Math.min(.05,(e.interval>1?e.interval/1000:e.interval)||.016);dlA=a;dlS=latA;
   // footsteps: walking bounces the phone up and down (pushes and pulls don't), so the bounce says "you are walking"
   {const wz=fr?fr.R[2][0]*v3[0]+fr.R[2][1]*v3[1]+fr.R[2][2]*v3[2]:0;eV+=(Math.abs(wz)-eV)*(1-Math.exp(-dt/.25));bobRecord(wz,dt,walkOn&&walkDir>0&&!turning&&state=='play')}
-  lullT=eF<Math.max(STILL_E*1.2,eVwalk*.35)?lullT+dt:0;   // brief dips between steps don't count; a longer lull means you've stopped
+  lullT=eF<Math.max(STILL_E*1.2,eVwalk*.35)?lullT+dt:0;
+  if(state=='play'||state=='dbg')zoomStep(a,dt,stillF>=.22,walkOn||strafeOn,turning||tilting||now<tiltHold);   // brief dips between steps don't count; a longer lull means you've stopped
   const walkingNow=eV>Math.max(.3,eVwalk*.45)&&lullT<.15&&!turning,walkMode=false;
   // walking mode: your footsteps say you're walking, so nothing else (a quiet step, a backward sway) can end it or start a pull
   if(walkMode&&pull&&!pull.move)pull=null;walkT=walkingNow?walkT+dt:0;   // a: + = away from you
@@ -928,6 +929,13 @@ function bobU(){if(BOB_CLONE&&bobStick>.02&&bobRec.prof&&bobRec.n>=3){const f=bo
 function bobView(){if(!(BOB_CLONE&&bobStick>.02&&bobRec.profP&&bobRec.n>=3))return[0,0];const f=bobPh*BOB_N,i=f|0,k=f-i,s=Math.min(1,bobStick),
   at=(p,f)=>{const i=f|0,k=f-i;return p[i%BOB_N]*(1-k)+p[(i+1)%BOB_N]*k};return[at(bobRec.profP,f)*s,bobRec.profY?at(bobRec.profY,bobSw*BOB_N)*s:0]}
 function bobSway(){return BOB_CLONE&&bobStick>.02&&bobRec.prof&&bobRec.n>=3?Math.sin(bobSw*Math.PI*2)*Math.min(1,bobStick):Math.sin(walk*.5)}
+// ---- the phone as a window: push it away (not walking) and the view narrows, pull it close and it widens; you stay put ----
+// How far the phone has moved forward/back is tracked only between moments of holding still (so errors can't build up),
+// and the zoom drifts back to normal over several seconds. A window held 30 cm from the eye and pushed 15 cm further shows 1/1.5 as much.
+const ZOOM_EYE=.30,ZOOM_MIN=-.12,ZOOM_MAX=.25,ZOOM_RELAX=8;let PL=.66,zv=0,zd=0,zoomK=1;
+function zoomStep(a,dt,still,walking,busy){if(still)zv=0;else zv=(zv+a*dt)*Math.exp(-dt/4);
+  if(walking||busy){zd*=Math.exp(-dt/.25);zv=0}else zd=Math.max(ZOOM_MIN,Math.min(ZOOM_MAX,zd+zv*dt));
+  zd*=Math.exp(-dt/ZOOM_RELAX)}
 const ACCEL_T=2,STOP_T=.15,MOM_T=.1,STICK_SPEED=20/12;   // stick / arrow keys: top speed 20 ft/s, reached over 2 s
 let velF=0,velS=0;
 const ramp=(v,t,dt)=>{const speeding=t!=0&&Math.sign(t)==Math.sign(v||t)&&Math.abs(t)>Math.abs(v),step=dt/(speeding?ACCEL_T:STOP_T);return v<t?Math.min(t,v+step):Math.max(t,v-step)};
@@ -961,7 +969,7 @@ function drawSand(dX,dY,pX,pY){if(!grains.length)return;const inv=1/(pX*dY-dX*pY
 // dust clouds: a soft puff image, stamped by the graphics hardware (cheap), farthest first; hidden if behind the box
 const PUFF=document.createElement('canvas');PUFF.width=PUFF.height=64;
 {const g=PUFF.getContext('2d'),r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(226,200,160,1)');r.addColorStop(.55,'rgba(226,200,160,.45)');r.addColorStop(1,'rgba(226,200,160,0)');g.fillStyle=r;g.fillRect(0,0,64,64)}
-function drawClouds(){const dX=Math.cos(ang),dY=Math.sin(ang),pX=-dY*.66,pY=dX*.66,inv=1/(pX*dY-dX*pY),list=[];
+function drawClouds(){const dX=Math.cos(ang),dY=Math.sin(ang),pX=-dY*PL,pY=dX*PL,inv=1/(pX*dY-dX*pY),list=[];
   for(const g of grains){if(!g.cl)continue;const sx=g.x-px,sy=g.y-py,tx=inv*(dY*sx-dX*sy),ty=inv*(-pY*sx+pX*sy);if(ty<.2)continue;
     const cx=W/2*(1+tx/ty);if(cx<-W||cx>2*W)continue;const ci=Math.max(0,Math.min(W-1,cx|0));if(zb[ci]<ty-.3)continue;list.push([ty,cx,g])}
   if(!list.length)return;list.sort((a,b)=>b[0]-a[0]);
@@ -1110,7 +1118,7 @@ const fmt=s=>`${s/60|0}:${String(s%60|0).padStart(2,'0')}`;
 // the sun, low in the sky in one fixed direction (helps you keep your bearings on open sand)
 const SUN_A=-.9,SUN_E=.32;
 function drawSun(){const d=Math.atan2(Math.sin(SUN_A-ang),Math.cos(SUN_A-ang));if(Math.abs(d)>1.2)return;
-  const x=W/2*(1+Math.tan(d)/.66),y=HZ-F*Math.tan(SUN_E)/Math.cos(d),r=F*.035;
+  const x=W/2*(1+Math.tan(d)/PL),y=HZ-F*Math.tan(SUN_E)/Math.cos(d),r=F*.035;
   if(zb[Math.max(0,Math.min(W-1,x|0))]<50)return;
   const g=ctx.createRadialGradient(x,y,r*.6,x,y,r*5);g.addColorStop(0,'rgba(255,250,225,.55)');g.addColorStop(1,'rgba(255,240,200,0)');
   ctx.fillStyle=g;ctx.fillRect(x-r*5,y-r*5,r*10,r*10);ctx.fillStyle='#fffbe8';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill()}
@@ -1229,7 +1237,7 @@ function render(now){
   drop=Math.max(0,HZ-H/2-F*Math.tan(8*Math.PI/180));   // the hands stay put for small tilts, and sink once you really look up
   if(dk>0)rows();
   const exitTex=door.open?8:door.denyT>0&&(door.denyT*7|0)%2==0?7:6;
-  const fr=(now/380|0)%2,dX=Math.cos(ang),dY=Math.sin(ang),pX=-dY*.66,pY=dX*.66;
+  const fr=(now/380|0)%2,dX=Math.cos(ang),dY=Math.sin(ang),pX=-dY*PL,pY=dX*PL;
   if(inDesert)skyRows();
   const bx=box?box.x:-9,by=box?box.y:-9,bFull=box&&box.h>=1;
   for(let x=0;x<W;x++){
@@ -1361,7 +1369,7 @@ function drawBadge(){
     const im=badgeImgs[badgeCur];if(!im.complete||!im.naturalWidth)return;
     const t=scan.t,end=scan.res=='ok'?S_RES+.9:S_RES+1.5,e=t<S_RISE?1-(1-t/S_RISE)**3:t<end-.35?1:Math.max(0,1-((t-end+.35)/.35)**2);
     const sc=wallPoint(SCAN_U),rx=sc[0]-px,ry=sc[1]-py,cx=Math.cos(ang),cy=Math.sin(ang),fw=rx*cx+ry*cy,sd=-rx*cy+ry*cx;   // scanner on screen
-    const scrX=fw>.05?W/2*(1+sd/(fw*.66)):W*.62,scrY=fw>.05?HZ-(SCAN_Z-EYE)*F/fw:H*.55,toward=Math.min(1,t/S_RISE),XS=Math.max(-dw*.3,Math.min(W-dw*.7,scrX-dw*.76)),wave=t>S_RISE&&t<S_RES?Math.sin((t-S_RISE)*13)*W*.035:0;
+    const scrX=fw>.05?W/2*(1+sd/(fw*PL)):W*.62,scrY=fw>.05?HZ-(SCAN_Z-EYE)*F/fw:H*.55,toward=Math.min(1,t/S_RISE),XS=Math.max(-dw*.3,Math.min(W-dw*.7,scrX-dw*.76)),wave=t>S_RISE&&t<S_RES?Math.sin((t-S_RISE)*13)*W*.035:0;
     const away=t>S_RES?Math.min(1,(t-S_RES)/.22):0;   // after the verdict, pull the badge back so the scanner shows
     const X=X0+(XS-X0)*toward+wave-away*dw*.55,up=Math.max(H-dh,Math.min(H-dh*.62,scrY-dh*.42)),down=H+4,Y=down+(up-down)*e+drop;   // as close to the scanner's height as it can go without the bottom of the hand showing
     ctx.drawImage(badgeArt(),X,Y,dw,dh);return}
@@ -1475,7 +1483,7 @@ function loop(now){
   mapDT=dt;bigK=Math.max(0,Math.min(1,bigK+(bigOn?1:-1)*dt*3.5));
   phoneK=Math.max(0,Math.min(1,phoneK+(showMap&&state=='play'&&!scan.on&&!door.open?1:-1)*dt*4));
   dk=inDesert?0:darkOn?Math.min(1,dk+dt*1.6):Math.max(0,dk-dt*1.6);toast=Math.max(0,toast-dt);
-  if(ready&&!edOpen){if(state=='cal')drawCal(now);else{const bt=state=='play'?bobView()[1]:0;ang+=bt;try{render(now)}finally{ang-=bt}}}   // the twist only shows; it doesn't steer you
+  if(ready&&!edOpen){if(state=='cal')drawCal(now);else{const bt=state=='play'?bobView()[1]:0,F0=F;zoomK=state=='play'?(ZOOM_EYE+zd)/ZOOM_EYE:1;ang+=bt;F=F0*zoomK;PL=.66/zoomK;try{render(now)}finally{ang-=bt;F=F0;PL=.66}}}   // the twist only shows; it doesn't steer you
   if(state=='dbg')drawDbg();
   set(hud.f,inDesert?'—':String(floor));if(hpShown!==hp){hpShown=hp;const e=document.getElementById('hHP');if(e)e.innerHTML=Array.from({length:8},(_,i)=>`<i${i<hp?'':' class="off"'}></i>`).join('')}set(hud.s,String(score));set(hud.d,`${got}/${total}`);
   if(state=='play')set(hud.t,fmt((now-t0)/1000));
@@ -1577,7 +1585,7 @@ function drawDbg(){if(dbgEl.hidden)return;
   else if(v<0){const k=Math.min(1,-v/.6);g.fillStyle='#29f';g.fillRect(mx+2,mid,mW-4,(my+mh-2-mid)*k)}
   g.strokeStyle='#888';g.beginPath();g.moveTo(mx,mid);g.lineTo(mx+mW,mid);g.stroke();
   const last=DLOG[DLOG.length-1]||[];g.fillStyle='#cfe';
-  const lines=[`speed`,`${v.toFixed(2)}`,'',`moved`,`${dbgDist.toFixed(1)} ft`,'',`walking`,walkT>.4?'YES':'no','',`state`,['—','push','pull','settle','TURN','pull×','WALK','BACK','TILT','side','STRAFE'][last[7]||0],'',`pace`,cruiseV.toFixed(2),`offset`,fBias.toFixed(2),'',`${sens.rM.toFixed(0)} Hz`,calDone?'scanned':'not scanned',stepsCal?'steps:':'no steps',stepsCal?`b${stepsCal.bounce.toFixed(2)} p${stepsCal.pace.toFixed(2)}`:''];
+  const lines=[`speed`,`${v.toFixed(2)}`,'',`moved`,`${dbgDist.toFixed(1)} ft`,`zoom ×${((ZOOM_EYE+zd)/ZOOM_EYE).toFixed(2)}`,'',`walking`,walkT>.4?'YES':'no','',`state`,['—','push','pull','settle','TURN','pull×','WALK','BACK','TILT','side','STRAFE'][last[7]||0],'',`pace`,cruiseV.toFixed(2),`offset`,fBias.toFixed(2),'',`${sens.rM.toFixed(0)} Hz`,calDone?'scanned':'not scanned',stepsCal?'steps:':'no steps',stepsCal?`b${stepsCal.bounce.toFixed(2)} p${stepsCal.pace.toFixed(2)}`:''];
   lines.forEach((t,i)=>g.fillText(t,mx,my+mh+14+i*12))}
 
 const edEl=document.getElementById('ed'),edCv=document.getElementById('edCv'),eg=edCv.getContext('2d'),edWrap=document.getElementById('edWrap');
@@ -1743,7 +1751,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v146</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v147</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
