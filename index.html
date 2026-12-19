@@ -34,8 +34,8 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans
 html,body{overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 h1{font:400 clamp(16px,3vw,24px)/1.2 "Press Start 2P",monospace;margin:4px 0 14px;color:var(--accent);letter-spacing:1px}
 .screen{background:var(--frame);padding:clamp(6px,1.4vw,14px);border:3px solid #062626;box-shadow:inset 0 0 0 2px #1d7070}
-.view{position:relative;aspect-ratio:2/1;background:#000}
-.view canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges}
+.view{position:relative;aspect-ratio:2/1;background:#000;overflow:hidden}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;transform-origin:50% 50%;will-change:transform;image-rendering:pixelated;image-rendering:crisp-edges}
 .ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;background:rgba(0,0,0,.72);font:400 clamp(10px,1.8vw,15px)/1.8 "Press Start 2P",monospace;cursor:pointer;padding:16px}
 .ov b{font-weight:400;color:var(--accent);font-size:clamp(14px,3vw,26px)}
 .ov[hidden]{display:none}
@@ -572,6 +572,16 @@ function heading(e){
   return Math.atan2(hx,hy)}
 // phone -> world rotation (x east, y north, z up) and the floor-level direction you're facing (unit vector)
 let lastOri=null;
+// ---- keep the picture level: turn it against the phone's roll (turning it in the plane of its screen, like a steering wheel) ----
+const LEVEL_MAX=50*Math.PI/180;let viewRoll=0,viewRollSet=1e9;   // viewRoll: how far the picture is turned on screen (radians, + = clockwise)
+function levelStep(dt){let want=0;
+  if(tiltOn&&lastOri&&lastOri.R&&(state=='play'||state=='cal'||state=='done')){const R=lastOri.R,ux=R[2][0],uy=R[2][1],k=Math.hypot(ux,uy);   // which way is up, seen in the screen's plane
+    const so=screenAngle()*Math.PI/180;
+    let th=Math.atan2(-ux,uy)+so;th=Math.atan2(Math.sin(th),Math.cos(th));   // the phone's roll from upright, + = turned clockwise
+    const wt=Math.max(0,Math.min(1,(k-.25)/.3));   // lying flat: "down" isn't on the screen, so let go
+    want=-Math.max(-LEVEL_MAX,Math.min(LEVEL_MAX,th))*wt}
+  viewRoll+=(want-viewRoll)*(1-Math.exp(-dt/.06));
+  if(Math.abs(viewRoll-viewRollSet)>.002){viewRollSet=viewRoll;cv.style.transform=Math.abs(viewRoll)<.002?'':`rotate(${viewRoll.toFixed(4)}rad)`}}
 function oriFrame(e){
   const a=e.alpha*D2R,b=e.beta*D2R,g=e.gamma*D2R,ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),cg=Math.cos(g),sg=Math.sin(g);
   const R=[[ca*cg-sa*sb*sg,-sa*cb,ca*sg+sa*sb*cg],[sa*cg+ca*sb*sg,ca*cb,sa*sg-ca*sb*cg],[-cb*sg,sb,cb*cg]];
@@ -816,24 +826,27 @@ tiltBtn.addEventListener('click',()=>{if(tiltOn)setTilt(false,'Phone look is off
 const view=cv.parentElement;view.style.touchAction='none';
 // phone-screen hit test: canvas point -> phone-local point (uses the transform the phone was last drawn with)
 let devQ=null,phoneM=null,phoneScr=null,mapDrag=null,lastTap=0,devAt=null,mapFit={ok:false},mapDT=.016,bigOn=false,bigK=0;
-function phoneLocal(e){if(!phoneM||phoneK<.9)return null;const r=cv.getBoundingClientRect();
-  const p=phoneM.inverse().transformPoint(new DOMPoint((e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height));
+// a touch on the screen, in the game picture's own pixels (the picture may be turned to stay level: see levelStep)
+function cvXY(e){const r=view.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),c=Math.cos(viewRoll),sn=Math.sin(viewRoll);
+  return [(c*dx+sn*dy+r.width/2)*W/r.width,(-sn*dx+c*dy+r.height/2)*H/r.height]}
+function phoneLocal(e){if(!phoneM||phoneK<.9)return null;const[qx,qy]=cvXY(e);
+  const p=phoneM.inverse().transformPoint(new DOMPoint(qx,qy));
   const q=phoneScr;return p.x>=q.x&&p.x<=q.x+q.w&&p.y>=q.y&&p.y<=q.y+q.h?p:null}
 function panMap(dx,dy){const t=ang+Math.PI/2,c=Math.cos(t),s=Math.sin(t);
   const cs=MAPCS*(devAt?devAt.k/devAt.k0:1);mapOX-= (c*dx-s*dy)/cs;mapOY-=(s*dx+c*dy)/cs;
   mapOX=Math.max(-px,Math.min(N-px,mapOX));mapOY=Math.max(-py,Math.min(N-py,mapOY))}
 view.addEventListener('pointerdown',e=>{if(state!='play')return;
-  if(devAt&&phoneK>.9){const r=cv.getBoundingClientRect(),cx=(e.clientX-r.left)*W/r.width,cy=(e.clientY-r.top)*H/r.height,
+  if(devAt&&phoneK>.9){const[cx,cy]=cvXY(e),
       lx=(cx-devAt.X)/devAt.k,ly=(cy-devAt.Y)/devAt.k;
     if(lx>=28&&lx<=198&&ly>=175&&ly<=292){e.preventDefault();bigOn=!bigOn;return}}   // the button panel below the screen
   const p=phoneLocal(e);
-  if(!p){const r=cv.getBoundingClientRect();if(tryPick((e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height)){e.preventDefault();return}}   // not on the device: picking something up?
+  if(!p){const[qx,qy]=cvXY(e);if(tryPick(qx,qy)){e.preventDefault();return}}   // not on the device: picking something up?
   if(p){e.preventDefault();const now=performance.now();if(now-lastTap<320){mapOX=mapOY=0}lastTap=now;
     mapDrag={x:p.x,y:p.y};try{view.setPointerCapture(e.pointerId)}catch(_){}return}
   // on a phone you turn by turning the phone, so dragging the view doesn't turn you (it's only a fallback if motion sensors are blocked)
   if(e.pointerType!='mouse'&&!(matchMedia('(pointer:coarse)').matches&&tiltOn)){dragX=e.clientX;try{view.setPointerCapture(e.pointerId)}catch(_){}}});
 view.addEventListener('pointermove',e=>{
-  if(mapDrag){const r=cv.getBoundingClientRect(),p=phoneM.inverse().transformPoint(new DOMPoint((e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height));
+  if(mapDrag){const[qx,qy]=cvXY(e),p=phoneM.inverse().transformPoint(new DOMPoint(qx,qy));
     panMap(p.x-mapDrag.x,p.y-mapDrag.y);mapDrag={x:p.x,y:p.y};return}
   if(dragX!=null){dragDX+=(e.clientX-dragX)*(W/view.clientWidth);dragX=e.clientX}});
 for(const ev of['pointerup','pointercancel'])view.addEventListener(ev,()=>{dragX=null;mapDrag=null});
@@ -1685,7 +1698,7 @@ let last=performance.now(),hpShown=-1,handShown=-1;   // hit points: 8 red bars 
 function loop(now){
   if(needLayout){needLayout=false;layout()}
   {const ms=now-last;dstat.frames++;if(ms>50)dstat.slow++;dstat.worst=Math.max(dstat.worst,ms)}
-  const dt=Math.min(.05,(now-last)/1000);last=now;
+  const dt=Math.min(.05,(now-last)/1000);last=now;levelStep(dt);
   if(state=='play'&&!edOpen)update(dt);
   if(state=='cal')calStep(dt);
   povStep(dt);
@@ -1975,7 +1988,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v170</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v171</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
