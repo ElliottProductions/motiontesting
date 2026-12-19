@@ -587,7 +587,7 @@ function heading(e){
   if(hx*hx+hy*hy<.04)return null;
   return Math.atan2(hx,hy)}
 // phone -> world rotation (x east, y north, z up) and the floor-level direction you're facing (unit vector)
-let lastOri=null;
+let lastOri=null,pushK=1;   // pushK: how much a push counts at the phone's current tilt (1 at your level, 0 pointing at the floor)
 // ---- keep the picture level: turn it against the phone's roll (turning it in the plane of its screen, like a steering wheel) ----
 const LEVEL_MAX=50*Math.PI/180;let viewRoll=0,viewRollSet=1e9;   // viewRoll: how far the picture is turned on screen (radians, + = clockwise)
 function levelStep(dt){let want=0;
@@ -679,6 +679,10 @@ function onMotionCore(e){
    if(!push&&!pull&&!turning&&stillF>=.5&&performance.now()-turnDoneAt>1000&&Math.abs(fwdA-fBias)<1)fBias=Math.max(-.2,Math.min(.2,fBias+(fwdA-fBias)*(1-Math.exp(-dtb/BIAS_T))));   // a phone that always reads a little forward or back
    if(!side&&!strafeOn&&!turning&&stillF>=.5&&performance.now()-turnDoneAt>1000&&Math.abs(latA-sBias)<1)sBias=Math.max(-.2,Math.min(.2,sBias+(latA-sBias)*(1-Math.exp(-dtb/BIAS_T))));
    fwdA-=fBias;latA-=sBias}
+  // tipped down toward the floor, pushing the phone mostly moves it down, not forward, and tilting it moves it along an arc
+  // that reads like a push: so the push (and pull) counts less the further it points down, and not at all pointing straight down
+  if(fr&&fr.R){const el=Math.asin(Math.max(-1,Math.min(1,-fr.R[2][2]))),e0=Math.min(.6,pitch0==null?0:pitch0);   // el: where the camera points (+ = up); e0: your usual 'level'
+    pushK=el>=e0?1:Math.max(0,1-(e0-el)/(e0+Math.PI/2));fwdA*=pushK}
   const a=fwdA,now=performance.now(),dt=Math.min(.05,(e.interval>1?e.interval/1000:e.interval)||.016);dlA=a;dlS=latA;
   // footsteps: walking bounces the phone up and down (pushes and pulls don't), so the bounce says "you are walking"
   {const wz=fr?fr.R[2][0]*v3[0]+fr.R[2][1]*v3[1]+fr.R[2][2]*v3[2]:0;eV+=(Math.abs(wz)-eV)*(1-Math.exp(-dt/.25));bobRecord(wz,dt,walkOn&&walkDir>0&&!turning&&state=='play')}
@@ -2020,7 +2024,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v177</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v178</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>

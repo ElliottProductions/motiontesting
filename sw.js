@@ -1,5 +1,5 @@
 // Offline cache for Data Hall 3D. Bump VERSION after you change any file.
-const VERSION='datahall3d-v177';
+const VERSION='datahall3d-v178';
 const CORE=['./','index.html','atlas.jpg','screen.mp4','radio2.png','robot.png','robot1.png','robot2.png','robot3.png','robot4.png','robotL.png','heli.png','man.png','radio.png','elevext.jpg','elevdoor.jpg','elevin.jpg','song.mp3','bush.png','intro.mp3','calhand.jpg','badge1.png','badge2.png','badge3.png','badge4.png','badge5.png','body.png','device.png','device_glow.png','manifest.webmanifest','icon-192.png','icon-512.png','icon-180.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(VERSION).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==VERSION).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
