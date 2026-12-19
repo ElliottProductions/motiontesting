@@ -330,9 +330,8 @@ let vtex=new Uint32Array(VW*VH).fill(pack(8,10,14));
 const BEZEL=pack(20,21,26);
 const vid=document.createElement('video');vid.loop=true;vid.playsInline=true;vid.setAttribute('playsinline','');vid.preload='auto';
 let wantPlay=false,ac=null,gL=null,gR=null,humG=null,hear={feet:Infinity,n:0,vol:0,L:50,R:50};
-// iPhones let only one media element make sound at a time: starting the screens' video would cut off the story song.
-// So the video waits until that song has finished, or until you reach the data hall (where the screens are).
-function vidPlay(force){if(!wantPlay||!vid.src)return;if(!force&&musOn&&!introMus.paused&&!desertDone)return;const p=vid.play();if(p&&p.catch)p.catch(()=>{})}
+// the screens' video: started in the tap that starts the game (iPhones only let a video with sound start from a tap)
+function vidPlay(){if(!wantPlay||!vid.src)return;if(!vid.paused)return;const p=vid.play();if(p&&p.catch)p.catch(()=>{})}
 fetch('screen.mp4').then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>{vid.src=URL.createObjectURL(b);vidPlay()}).catch(()=>{vid.src='screen.mp4';vidPlay()});
 // ---------- the desert song (played from the bush, then from the box) ----------
 // decoded straight into the sound engine (iPhones don't reliably play several audio/video elements at once)
@@ -344,24 +343,34 @@ function songStart(){if(!ac||!sgL||songNode)return;
   if(songBuf)go();else songData.then(d=>d&&ac.decodeAudioData(d.slice(0),b=>{songBuf=b;go()},()=>{}))}
 function songStop(){if(songNode){try{songNode.stop()}catch(e){}songNode=null}}
 // ---------- opening music ----------
-const introMus=new Audio('intro.mp3');introMus.loop=true;
+// Played through the sound engine, like the desert song, not as an audio element: on iPhones a video starting (the screens) pauses
+// any other audio element, but not this. (If the file can't be decoded here, it falls back to an audio element.)
 const MUS_START=0;   // the song file is trimmed: its first second of silence is cut out
-let musLastT=0;introMus.addEventListener('timeupdate',()=>{const t=introMus.currentTime;if(t+1<musLastT){introRestart();const c=document.querySelector('.crawlIn');if(c){c.style.animation='none';void c.offsetWidth;c.style.animation=''}}musLastT=t});   // song looped: start the text again with it
-introMus.preload='auto';introMus.setAttribute('playsinline','');
-let musAC=null,musG=null,musOn=false,musDirect=false;
-function introMusicStart(){introMus.loop=true;if(musOn)return true;musOn=true;
-  if(musDirect){introMus.volume=1;introMus.currentTime=MUS_START;const p=introMus.play();if(p&&p.catch)p.catch(()=>{musOn=false});return false}
-  try{if(!musAC){const AC=window.AudioContext||window.webkitAudioContext;musAC=new AC();musG=musAC.createGain();musG.gain.value=.9;
-      musAC.createMediaElementSource(introMus).connect(musG);musG.connect(musAC.destination)}
+const introMus=new Audio();introMus.preload='none';introMus.setAttribute('playsinline','');   // fallback only
+let musAC=null,musG=null,musOn=false,musBuf=null,musSrc=null,musT0=0,musLoops=0,musFallback=false;
+const musData=fetch('intro.mp3').then(r=>r.ok?r.arrayBuffer():null).catch(()=>null);
+function musCrawlRestart(){introRestart();const c=document.querySelector('.crawlIn');if(c){c.style.animation='none';void c.offsetWidth;c.style.animation=''}}   // song looped: start the text again with it
+setInterval(()=>{if(!musOn||!musSrc||!musBuf||!musSrc.loop)return;const L=musBuf.duration-MUS_START,n=Math.floor((musAC.currentTime-musT0)/L);if(n>musLoops){musLoops=n;musCrawlRestart()}},200);
+function musPlayBuf(){if(!musOn||musSrc)return;const n=musAC.createBufferSource();n.buffer=musBuf;n.loop=true;n.loopStart=MUS_START;n.loopEnd=musBuf.duration;
+  n.connect(musG);n.onended=()=>{if(musSrc===n){musSrc=null;musOn=false}};n.start(0,MUS_START);musSrc=n;musT0=musAC.currentTime;musLoops=0}
+function introMusicStart(){
+  try{if(!musAC){const AC=window.AudioContext||window.webkitAudioContext;musAC=new AC();musG=musAC.createGain();musG.connect(musAC.destination)}
     if(musAC.state=='suspended')musAC.resume();musG.gain.cancelScheduledValues(musAC.currentTime);musG.gain.setValueAtTime(.9,musAC.currentTime)}catch(e){}
-  introMus.currentTime=MUS_START;const p=introMus.play();if(p&&p.catch)p.catch(()=>{musOn=false});return false}
+  if(musOn){if(musSrc)musSrc.loop=true;else if(musFallback)introMus.loop=true;return true}
+  musOn=true;
+  if(musSrc){try{musSrc.stop()}catch(e){}musSrc=null}   // one still fading out from before
+  if(musFallback){introMus.loop=true;introMus.currentTime=MUS_START;const p=introMus.play();if(p&&p.catch)p.catch(()=>{musOn=false});return false}
+  if(musBuf){musPlayBuf();return false}
+  musData.then(d=>{if(!d)throw 0;return new Promise((ok,no)=>musAC.decodeAudioData(d.slice(0),ok,no))}).then(b=>{musBuf=b;musPlayBuf()})
+    .catch(()=>{musFallback=true;introMus.src='intro.mp3';introMus.loop=true;if(musOn){const p=introMus.play();if(p&&p.catch)p.catch(()=>{musOn=false})}});
+  return false}
 // starting the game: the story song plays on through the scan screen (without looping), then fades out once the scan is done
-function introMusicFinish(){if(!musOn)return;introMus.loop=false}
-introMus.addEventListener('ended',()=>{if(!introMus.loop){musOn=false;vidPlay()}});
-function introMusicFade(){if(!musOn)return;musOn=false;
-  if(musDirect){let v=1;const iv=setInterval(()=>{v-=.05;if(v<=0||musOn){clearInterval(iv);if(!musOn){introMus.pause();vidPlay()}introMus.volume=1}else introMus.volume=v},90);return}
-  try{const t=musAC.currentTime;musG.gain.cancelScheduledValues(t);musG.gain.setValueAtTime(musG.gain.value,t);musG.gain.linearRampToValueAtTime(0,t+1.8)}catch(e){}
-  setTimeout(()=>{if(!musOn){introMus.pause();vidPlay()}},1900)}
+function introMusicFinish(){if(!musOn)return;if(musSrc)musSrc.loop=false;if(musFallback)introMus.loop=false}
+introMus.addEventListener('ended',()=>{if(!introMus.loop)musOn=false});
+function introMusicFade(){if(!musOn)return;musOn=false;const src=musSrc;
+  try{const t=musAC.currentTime;musG.gain.cancelScheduledValues(t);musG.gain.setValueAtTime(musG.gain.value,t);musG.gain.linearRampToValueAtTime(0,t+1.8);
+    if(src){src.stop(t+1.9);musSrc=null}}catch(e){}
+  if(musFallback)setTimeout(()=>{if(!musOn)introMus.pause()},1900)}
 function startAV(){wantPlay=true;
   try{if(!ac){const AC=window.AudioContext||window.webkitAudioContext;ac=new AC();
     const src=ac.createMediaElementSource(vid),mg=ac.createChannelMerger(2);
@@ -1094,7 +1103,7 @@ function boxStep(dt){sandStep(dt);
     if(box.t>=BOX_RIDE){box.ph='still';box.t=0;shakeK=0}}
   else if(box.ph=='still'){fadeK=1;if(box.t>=.7){arriveHall()}}   // the rumbling stops in the dark... then you're somewhere else
   else if(box.ph=='arrive'){fadeK=Math.max(0,1-box.t/.6);if(box.t>=1.4){box.ph='opening';box.t=0;sfxDing();setTimeout(sfxDoors,350)}}}
-function arriveHall(){desertDone=true;vidPlay(true);grains=[];if(!songHeld)songStop();songFade=1;songAt=null;
+function arriveHall(){desertDone=true;vidPlay();grains=[];if(!songHeld)songStop();songFade=1;songAt=null;
   build();   // floor 1 of the data hall
   // you're standing in the same kind of box on the start square, doors toward the way you're facing
   const dx=Math.round(Math.cos(ang)),dy=Math.round(Math.sin(ang));
@@ -1938,7 +1947,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v165</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v166</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
