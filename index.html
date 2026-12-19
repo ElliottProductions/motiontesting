@@ -587,7 +587,7 @@ function heading(e){
   if(hx*hx+hy*hy<.04)return null;
   return Math.atan2(hx,hy)}
 // phone -> world rotation (x east, y north, z up) and the floor-level direction you're facing (unit vector)
-let lastOri=null,pushK=1;   // pushK: how much a push counts at the phone's current tilt (1 at your level, 0 pointing at the floor)
+let lastOri=null,pushK=1;   // pushK: how much of a push's (or pull's) movement you get at the phone's tilt (1 upright, 0 pointing at the floor)
 // ---- keep the picture level: turn it against the phone's roll (turning it in the plane of its screen, like a steering wheel) ----
 const LEVEL_MAX=50*Math.PI/180;let viewRoll=0,viewRollSet=1e9;   // viewRoll: how far the picture is turned on screen (radians, + = clockwise)
 function levelStep(dt){let want=0;
@@ -659,6 +659,13 @@ function onMotionCore(e){
   // which way round does this phone report the sensor? At rest the reading with gravity should point UP in the world;
   // phones that report it pointing down have every axis flipped.
   if(fr&&G&&G.x!=null){const gw=fr.R[2][0]*G.x+fr.R[2][1]*G.y+fr.R[2][2]*G.z;gUp=gUp*.97+gw*.03;if(Math.abs(gUp)>4)axSign=gUp>0?1:-1}
+  // how far the phone is tipped toward the floor, from gravity alone (smoothed reading): the back of the phone (where the camera
+  // looks) against straight down. Upright (or tipped up): 1. Pointing straight at the floor: 0. The movement a push or pull
+  // makes is scaled by this; walking isn't.
+  // (the phone's own gravity direction when it has a gyroscope: a push shakes the raw reading; on phones without one, the smoothed reading)
+  {let up=null;if(fr&&fr.R&&!fr.grav)up=fr.R[2][2];
+   else if(gLP){const sg=Math.abs(gUp)>4?(gUp>0?1:-1):axSign,L=Math.hypot(gLP[0],gLP[1],gLP[2]);if(L>3)up=sg*gLP[2]/L}
+   if(up!=null){const el=-Math.asin(Math.max(-1,Math.min(1,up)));pushK=el>=0?1:Math.max(0,1+el/(Math.PI/2))}}
   let v3;sens.nM++;sens.acc=A&&A.x!=null?'yes':'no';sens.rot=e.rotationRate&&e.rotationRate.alpha!=null?'yes':'no';sens.iv=e.interval;
   if(A&&A.x!=null)v3=[A.x,A.y,A.z];
   else if(G&&G.x!=null&&fr&&Math.abs(gUp)>4){const s=gUp>0?1:-1,R=fr.R;   // gravity points straight down in the world: remove exactly that
@@ -679,10 +686,6 @@ function onMotionCore(e){
    if(!push&&!pull&&!turning&&stillF>=.5&&performance.now()-turnDoneAt>1000&&Math.abs(fwdA-fBias)<1)fBias=Math.max(-.2,Math.min(.2,fBias+(fwdA-fBias)*(1-Math.exp(-dtb/BIAS_T))));   // a phone that always reads a little forward or back
    if(!side&&!strafeOn&&!turning&&stillF>=.5&&performance.now()-turnDoneAt>1000&&Math.abs(latA-sBias)<1)sBias=Math.max(-.2,Math.min(.2,sBias+(latA-sBias)*(1-Math.exp(-dtb/BIAS_T))));
    fwdA-=fBias;latA-=sBias}
-  // tipped down toward the floor, pushing the phone mostly moves it down, not forward, and tilting it moves it along an arc
-  // that reads like a push: so the push (and pull) counts less the further it points down, and not at all pointing straight down
-  if(fr&&fr.R){const el=Math.asin(Math.max(-1,Math.min(1,-fr.R[2][2]))),e0=Math.min(.6,pitch0==null?0:pitch0);   // el: where the camera points (+ = up); e0: your usual 'level'
-    pushK=el>=e0?1:Math.max(0,1-(e0-el)/(e0+Math.PI/2));fwdA*=pushK}
   const a=fwdA,now=performance.now(),dt=Math.min(.05,(e.interval>1?e.interval/1000:e.interval)||.016);dlA=a;dlS=latA;
   // footsteps: walking bounces the phone up and down (pushes and pulls don't), so the bounce says "you are walking"
   {const wz=fr?fr.R[2][0]*v3[0]+fr.R[2][1]*v3[1]+fr.R[2][2]*v3[2]:0;eV+=(Math.abs(wz)-eV)*(1-Math.exp(-dt/.25));bobRecord(wz,dt,walkOn&&walkDir>0&&!turning&&state=='play')}
@@ -752,11 +755,11 @@ function onMotionCore(e){
    else if(!turning&&stepping&&walkT>=.2&&now-walkEndAt<1500&&walkBase>0&&bOutT<.2){walkOn=true;walkV=Math.max(walkDir>0?coastV:0,walkV*.6);pull=null;push=null;walkTm=1;portalV=walkV*walkDir;moveDue+=walkV*walkDir*PORTAL_GAIN*dt;return}}
   if(turning){pull=null;aS=0;easeT=0;lastEnd=now;
     // while you turn, forward movement eases off (it doesn't stop dead)
-    if(push){push.t+=dt;if(push.vT==null)push.vT=push.v;push.v*=Math.exp(-dt/TURN_SLOW_T);coastV=Math.max(0,push.v);portalV=push.v;moveDue+=push.v*PORTAL_GAIN*dt}
-    else if(coastV>.002){portalV=coastV;moveDue+=coastV*PORTAL_GAIN*dt;coastV*=Math.exp(-dt/TAPER_T)}
+    if(push){push.t+=dt;if(push.vT==null)push.vT=push.v;push.v*=Math.exp(-dt/TURN_SLOW_T);coastV=Math.max(0,push.v);portalV=push.v;moveDue+=push.v*PORTAL_GAIN*pushK*dt}
+    else if(coastV>.002){portalV=coastV;moveDue+=coastV*PORTAL_GAIN*pushK*dt;coastV*=Math.exp(-dt/TAPER_T)}
     return}
   // when the phone stops, forward movement glides out over a moment (TAPER_T) instead of stopping dead
-  const coast=()=>{if(coastV>.002){portalV=coastV;moveDue+=coastV*PORTAL_GAIN*dt;coastV*=Math.exp(-dt/TAPER_T)}else{coastV=0;portalV=0}};
+  const coast=()=>{if(coastV>.002){portalV=coastV;moveDue+=coastV*PORTAL_GAIN*pushK*dt;coastV*=Math.exp(-dt/TAPER_T)}else{coastV=0;portalV=0}};
   if(push){const fin=follow(push);if(walkMode){push.qT=0;if(push.v<0)push.v=0}
     if(fin&&!walkMode){const real=push.peak>.15;push=null;ended(real);coast()}else if(!walkMode&&push.t>.3&&push.qT>0)coast();else{   // after a turn, if you're still walking (footsteps still shaking the phone), ease back up to your pace from before it
       if(push.vT!=null){if(eS>STILL_E*3&&push.v<push.vT){push.v+=(push.vT-push.v)*(1-Math.exp(-dt/.45));if(push.vT-push.v<.02)push.vT=null}else push.vT=null}
@@ -766,10 +769,10 @@ function onMotionCore(e){
       if(walkMode&&push.t>.3&&lullT<=.05&&aS>-.6){const tgt=.85*cruiseV*Math.max(.55,Math.min(1.35,Math.sqrt(eV/eVwalk)));if(push.v<tgt){const d=(tgt-push.v)*(1-Math.exp(-dt/.45));push.v+=d;push.lift=(push.lift||0)+d}}
       // any sign of stopping (slowing down, a lull in the shaking, the phone going quiet): take the added pace away fast, so you don't drift on
       if(push.lift>0&&(!walkingNow||lullT>.05||aS<-.6)){const k=push.lift*(1-Math.exp(-dt/.08));push.lift-=k;push.v-=k}
-      coastV=Math.max(0,push.v);portalV=push.v;moveDue+=push.v*PORTAL_GAIN*dt}return}
+      coastV=Math.max(0,push.v);portalV=push.v;moveDue+=push.v*PORTAL_GAIN*pushK*dt}return}
   if(coastV>0&&!pull)coast();   // phone looks still: hold position while that's confirmed   // distance builds up per sensor reading, not per screen redraw
   if(pull){if(follow(pull)){const real=!pull.ghost&&pull.peak>.15;pull=null;portalV=0;ended(real)}
-    else if(pull.move){portalV=pull.v*BACK_PULL_GAIN;moveDue+=pull.v*PORTAL_GAIN*BACK_PULL_GAIN*dt;return}
+    else if(pull.move){portalV=pull.v*BACK_PULL_GAIN;moveDue+=pull.v*PORTAL_GAIN*BACK_PULL_GAIN*pushK*dt;return}
     else if(!pull.ghost&&pull.t>FWD_OVER_T&&(a>PUSH_MIN||easeT>=EASE_HOLD)){pull=null;lastEnd=now-(easeT+SMOOTH_T)*1000}   // backward motion never cancels a step forward: drop it, start fresh below
     else return}   // a pull: tracked to its end so its stop can't count as a push; moves you back only if it started from rest
   if(!push&&walkMode){pull=null;push={v:cruiseV*.6,t:.6,dir:1,peak:cruiseV*.6,eMax:eS};coastV=push.v;return}   // walking but nothing moving you: start walking   // walking but nothing moving you: start walking
@@ -782,10 +785,10 @@ function onMotionCore(e){
   else{const since=Math.max(lastEnd,now-(Math.abs(easeT)+SMOOTH_T)*1000);for(const m of mbuf)if(m.t>since)v+=m.a*m.dt;if(v*dir<=0)return}   // speed gained over the slow speed-up so far
   if(dir<0&&walkMode)return;   // a backward sway while walking is not a pull
   const g={v,t:0,dir,peak:Math.abs(v),base:moveDone+moveDue};
-  if(dir>0){push=g;portalV=v;moveDue+=v*PORTAL_GAIN*dt}
+  if(dir>0){push=g;portalV=v;moveDue+=v*PORTAL_GAIN*pushK*dt}
   else{pull=g;coastV=0;   // pulling toward you moves you back, but only if the phone was held still just before: the slowing at the end of
     // a push or a step, stopping after walking, and the arc of turning all come straight out of movement, never from rest
-    g.move=now-stillAt<REST_GAP&&stillAt>lastEnd;if(g.move){portalV=v*BACK_PULL_GAIN;moveDue+=v*PORTAL_GAIN*BACK_PULL_GAIN*dt}}}
+    g.move=now-stillAt<REST_GAP&&stillAt>lastEnd;if(g.move){portalV=v*BACK_PULL_GAIN;moveDue+=v*PORTAL_GAIN*BACK_PULL_GAIN*pushK*dt}}}
 // ---- strafing: moving the phone straight left or right ----
 // A quick sideways shift from standing slides you that way (scaled like a push). Sideways shift plus footsteps = strafing, which
 // carries on while you keep stepping and stops when the steps stop. Ignored while you turn, roll the phone, or walk forward/back
@@ -2024,7 +2027,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v178</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v179</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
