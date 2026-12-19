@@ -1201,7 +1201,7 @@ function finishFloor(){
 // ---------- card scanner + sounds ----------
 const OPENERS=new Set([3,4]);          // only badge 4 and badge 5 open the door
 const S_RISE=.4,S_RES=S_RISE+1.0;      // per badge: rise to the scanner, wave ~1 s, then the verdict
-const SCAN_U=217/256,SCAN_Z=1-150/256;   // scanner position on the exit-wall texture (across, height)
+const SCAN_U=208.5/256,SCAN_Z=1-173/256;   // the scanning kiosk's screen on the exit-wall texture (across, height)
 // world point on the exit wall's face at texture position u (0 = left edge as you face it)
 function wallPoint(u){const e=exitWall;return e.dx==1?[e.x,e.y+u]:e.dx==-1?[e.x+1,e.y+1-u]:e.dy==1?[e.x+1-u,e.y]:[e.x+u,e.y+1]}
 function scanStand(){const g=[goal[0]+.5-exitWall.dx*.27,goal[1]+.5-exitWall.dy*.27],m=wallPoint(.6);
@@ -2048,7 +2048,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v184</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v185</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
