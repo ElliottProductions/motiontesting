@@ -827,6 +827,7 @@ view.addEventListener('pointerdown',e=>{if(state!='play')return;
       lx=(cx-devAt.X)/devAt.k,ly=(cy-devAt.Y)/devAt.k;
     if(lx>=28&&lx<=198&&ly>=175&&ly<=292){e.preventDefault();bigOn=!bigOn;return}}   // the button panel below the screen
   const p=phoneLocal(e);
+  if(!p){const r=cv.getBoundingClientRect();if(tryPick((e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height)){e.preventDefault();return}}   // not on the device: picking something up?
   if(p){e.preventDefault();const now=performance.now();if(now-lastTap<320){mapOX=mapOY=0}lastTap=now;
     mapDrag={x:p.x,y:p.y};try{view.setPointerCapture(e.pointerId)}catch(_){}return}
   // on a phone you turn by turning the phone, so dragging the view doesn't turn you (it's only a fallback if motion sensors are blocked)
@@ -1129,9 +1130,6 @@ function update(dt){
   {const l=Math.hypot(f,s)||1;velF=ramp(velF,f/l,dt);velS=ramp(velS,s/l,dt)}
   if(velF||velS){const ox=px,oy=py;tryMove((dx*velF-dy*velS)*mv,(dy*velF+dx*velS)*mv);walk+=Math.hypot(px-ox,py-oy)*5}
   bobStick=busy?0:Math.hypot(velF,velS);if(bobStick>.02){const np=bobPh+dt/bobRec.period*Math.min(1.2,bobStick);if(np>=1)bobOdd^=1;bobPh=np%1;bobSw=(bobOdd+bobPh)/2}   // the stick: step along the recorded bob at your own pace
-  for(let i=sprites.length-1;i>=0;i--){const sp=sprites[i];
-    if(sp.t=='body'&&sp.badge&&Math.hypot(sp.x-px,sp.y-py)<.5){dropRadio();sp.badge=false;got++;score+=100;bag.push(sp.bi);flash=1;toast=1.4;toastMsg='ID BADGE';badgeT=badgeT>=0&&badgeLow<0?Math.min(badgeT,.35):0;badgeLow=-1;if(badgeCur!==sp.bi){badgeCur=sp.bi;badgeDarkLv=-1}}}
-  if(state=='play')radioWalkOver();
   flash=Math.max(0,flash-dt*3);
   // the card scanner by the exit door
   // only when you're right up against the elevator wall (your collision limit is ~.22 squares from a wall)
@@ -1401,7 +1399,7 @@ function render(now){
         const R=ROBF[fi];if(!R.px)continue;TX=R.px;TW=R.w;TH=R.h;wq=R.wq*ROB_SCALE;hq=R.hq*ROB_SCALE;hc=flip?1-R.hc:R.hc;sink=ROB_SINK[fi]}
       if(!TX)continue;
       const sw=wq*F/o.ty,sh=hq*F/o.ty,scx=W/2*(1+o.tx/o.ty)+(rb?(.5-hc)*sw:0),bot=HZ+EYE*F/o.ty+sh*sink,top=bot-sh;
-      if(o.s.song)o.s.scr={x0:scx-sw/2,x1:scx+sw/2,y0:top,y1:bot,at:performance.now()};   // where it is on screen, for tapping it   // the radio sits a touch into the sand; the robot keeps its head over its spot
+      if(o.s.song&&o.ty<zb[Math.max(0,Math.min(W-1,scx|0))])o.s.scr={x0:scx-sw/2,x1:scx+sw/2,y0:top,y1:bot,at:performance.now()};   // where it is on screen, for tapping it   // the radio sits a touch into the sand; the robot keeps its head over its spot
       const lk=dk>0?lightAt(o.ty)*256|0:256;   // in the dim data hall: darker further away, like the people
       const x0=Math.max(0,Math.ceil(scx-sw/2)),x1=Math.min(W,scx+sw/2),y0=Math.max(0,Math.ceil(top)),y1=Math.min(H,bot);
       for(let x=x0;x<x1;x++){if(o.ty>=zb[x])continue;o.s.seen=true;let tx=Math.min(TW-1,((x-(scx-sw/2))*TW/sw)|0);if(flip)tx=TW-1-tx;
@@ -1417,6 +1415,7 @@ function render(now){
       continue}
     const tex=SPR[o.s.t];if(!tex)continue;const ts=SPRS[o.s.t],tm1=ts-1,scx=W/2*(1+o.tx/o.ty),sz=F/o.ty,em=SPRE[o.s.t],top=HZ-sz/2,k=lightAt(o.ty)*256|0;
     const x0=Math.max(0,Math.ceil(scx-sz/2)),x1=Math.min(W,scx+sz/2);
+    if(o.s.badge){const cx=Math.max(0,Math.min(W-1,scx|0));if(o.ty<zb[cx])o.s.scr={x0:scx-sz/2,x1:scx+sz/2,y0:Math.max(top,HZ),y1:top+sz,at:performance.now()}}   // where it is on screen, for tapping it
     for(let x=x0;x<x1;x++){if(o.ty>=zb[x])continue;const tx=Math.min(tm1,((x-(scx-sz/2))*ts/sz)|0);
       for(let y=Math.max(0,Math.ceil(top)),ye=Math.min(H,top+sz);y<ye;y++){const i=(((y-top)*ts/sz)&tm1)*ts+tx,c=tex[i];if(c){if(dk>0){const m=Math.max(em[i],k);buf[y*W+x]=(0xff000000|((((c>>16)&255)*m>>8)<<16)|((((c>>8)&255)*m>>8)<<8)|((c&255)*m>>8))>>>0}else buf[y*W+x]=c}}}}
   drawScreens(dX,dY,pX,pY);
@@ -1629,12 +1628,20 @@ let radioObj=null;
 function dropRadio(){if(held!='radio'||!radioObj)return;held=null;songHeld=false;
   let x=px+Math.cos(ang)*.28,y=py+Math.sin(ang)*.28;if(!inDesert&&solid(x,y)){x=px;y=py}
   radioObj.x=x;radioObj.y=y;radioObj.noPick=true;sprites.push(radioObj);songAt={x,y};songFade=1;radioPovT=-1;radioLow=-1}
-const PICK_R=.25;   // about 3 ft: walking onto it   // about 3.5 ft
-// walk onto the radio to pick it up (not one you've just put down: step away from it first)
-function radioWalkOver(){const r=sprites.find(q=>q.song);if(!r)return;const d=Math.hypot(r.x-px,r.y-py);
-  if(r.noPick){if(d>.45)r.noPick=false;return}
-  if(d>PICK_R||handNow()=='badge')return;
-  radioObj=r;sprites=sprites.filter(q=>q!==r);held='radio';songHeld=true;toast=1.4;toastMsg='RADIO';radioPovT=0;radioLow=-1}
+// tap the radio, or a body that still has its ID badge, to pick it up: you have to be within 5 ft of it
+const PICK_FT=5;
+function takeBadge(sp){dropRadio();sp.badge=false;got++;score+=100;bag.push(sp.bi);flash=1;toast=1.4;toastMsg='ID BADGE';badgeT=badgeT>=0&&badgeLow<0?Math.min(badgeT,.35):0;badgeLow=-1;if(badgeCur!==sp.bi){badgeCur=sp.bi;badgeDarkLv=-1}}
+function takeRadio(r){radioObj=r;sprites=sprites.filter(q=>q!==r);held='radio';songHeld=true;toast=1.4;toastMsg='RADIO';radioPovT=0;radioLow=-1}
+function tryPick(cx,cy){const now=performance.now();let best=null,bd=1e9;
+  for(const q of sprites){if(!(q.song||q.t=='body'&&q.badge))continue;const d=Math.hypot(q.x-px,q.y-py),r=q.scr;
+    const fresh=r&&now-r.at<200,m=fresh?Math.max(8,(r.x1-r.x0)*.12):0,inX=fresh&&cx>=r.x0-m&&cx<=r.x1+m;
+    // close up a thing on the floor sits at your feet, often below the view, so then a tap low in its direction counts
+    const hit=inX&&(cy>=r.y0-m&&cy<=r.y1+m||d*FT<=PICK_FT&&cy>HZ);
+    if(hit&&d<bd){bd=d;best=q}}
+  if(!best)return false;
+  if(bd*FT>PICK_FT){toast=1.2;toastMsg='TOO FAR';return true}
+  if(best.song){if(handNow()!='badge')takeRadio(best)}else takeBadge(best);
+  return true}
 // ---- picked-up items rising into the bottom of the view: 1 s up; if you've stopped moving by then, it stays until you move again ----
 const POV_UP=1,POV_DOWN=.35;let radioPovT=-1,radioLow=-1,badgeLow=-1,moveSpd=0,lastPX=null,lastPY=null;
 const radioImg=new Image();radioImg.src='radio.png';
@@ -1947,7 +1954,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v167</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v168</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
