@@ -941,7 +941,8 @@ function calSample(v3){if(!cal)return;const now=performance.now();
     if(lastOri)pitch0=Math.asin(Math.max(-1,Math.min(1,-lastOri.R[2][2])))}}   // upright is level
 // stage 2 onwards: steps. Three forward (how bouncy your steps are, how fast you walk), then two backward (how hard you pull
 // back), two to the left and two to the right (how sharply you shift sideways). Each sets the thresholds for that move, for you.
-const CAL_STAGES=['fwd','back','left','right'],CAL_NEED={fwd:3,back:2,left:2,right:2},CAL_STAGE_MAX=12000;
+// (the left/right sidestep steps were taken out, too cumbersome: sidesteps use the default threshold)
+const CAL_STAGES=['fwd','back'],CAL_NEED={fwd:3,back:2,left:2,right:2},CAL_STAGE_MAX=12000;
 function calStage(kind,now){return{kind,t0:now,n:0,lastStep:0,wzS:0,v:0,vMax:0,eSum:0,eN:0,bS:0,bMin:0,latS:0,peak:0,armed:true,lArmed:true}}
 const stepsTuned={};   // what the scan measured (shown on the sensor readout)
 function calStageEnd(st,now,skipped){st.done=true;st.doneAt=now;st.skipped=skipped;
@@ -2027,7 +2028,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v179</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v180</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
