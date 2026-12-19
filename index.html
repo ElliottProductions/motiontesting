@@ -217,6 +217,7 @@ const ROBOT_IMG=ROBF[0].img,ROB_W=320,ROB_H=126;
 const ROB_FRAME_T=.55,ROB_TURN=1.2;   // each stand-up picture shows ~0.55 s; turns at ~70°/s
 // Once up, it chases you: along the shortest way through the corridors (so it comes round corners), turning to face where it's going.
 // If it reaches you: the screen flashes red and it backs off slowly for a second (still facing you), then comes again.
+const ROB_SEP=.55,ROB_AVOID=1;   // robots keep at least ~6.5 ft apart (centre to centre), and start steering around each other within ~12 ft
 const ROB_SCALE=2,ROB_SPEED=30/12,ROB_ACCEL_T=1,ROB_STEER=5,ROB_BACK=.15,ROB_BACK_T=1,ROB_R=.28,ROB_HIT=.55;   // drawn twice the size of the pictures' scale: ~4 ft lying down, ~8 ft standing   // top speed 30 ft/s, reached in 1 s; steers fast enough for the corridors; backs off at 1.8 ft/s
 let robDist=null,robDistAt=-1,hurt=0;
 const ROB_SINK=[.36,.16,.03,.01,.01,.01];   // how far each picture sits below its floor spot (part of its height): lying flat, its near edge comes well down onto the floor
@@ -243,13 +244,26 @@ function robotsStep(dt){hurt=Math.max(0,hurt-dt*1.6);let rf=false;
   if(cd>1){let best=null;for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=(r.x|0)+dx,ny=(r.y|0)+dy,j=ny*N+nx;
       if(nx>=0&&ny>=0&&nx<N&&ny<N&&robDist[j]>=0&&robDist[j]<cd&&(!best||robDist[j]<best[2]))best=[nx+.5,ny+.5,robDist[j]]}
     if(best){tx=best[0];ty=best[1]}}
-  const want=Math.atan2(ty-r.y,tx-r.x);let df=want-r.face;df=Math.atan2(Math.sin(df),Math.cos(df));
+  let wx=tx-r.x,wy=ty-r.y;{const l=Math.hypot(wx,wy)||1;wx/=l;wy/=l}
+  // other robots nearby: steer to one side of them (pass around), more the closer and the more they're in the way
+  for(const o of sprites){if(o===r||o.t!='robot')continue;const ox=r.x-o.x,oy=r.y-o.y,dd=Math.hypot(ox,oy);if(dd>=ROB_AVOID||dd<1e-4)continue;
+    const ahead=Math.max(0,-(ox*wx+oy*wy)/dd),k=(1-dd/ROB_AVOID)*(.35+ahead);   // ahead: how much it's in front of us
+    let side=wx*oy-wy*ox;if(Math.abs(side)<1e-3)side=(sprites.indexOf(r)<sprites.indexOf(o))?1:-1;   // head-on: the two pick opposite sides
+    const sx=side>0?-wy:wy,sy=side>0?wx:-wx;   // sideways, away from its side
+    wx+=(ox/dd*.6+sx)*k*1.4;wy+=(oy/dd*.6+sy)*k*1.4}
+  const want=Math.atan2(wy,wx);let df=want-r.face;df=Math.atan2(Math.sin(df),Math.cos(df));
   r.face+=Math.sign(df)*Math.min(Math.abs(df),ROB_STEER*dt);
   // speed: builds up to the top over 1 s; turning only takes the edge off it (at most 20% slower, in a sharp turn)
   const top=cd===-1?0:ROB_SPEED*(1-.2*Math.min(1,Math.abs(df)/1.2));r.v=r.v||0;
   r.v=r.v<top?Math.min(top,r.v+ROB_SPEED/ROB_ACCEL_T*dt):Math.max(top,r.v-ROB_SPEED/ROB_ACCEL_T*2*dt);
   if(r.v>0){const ox=r.x,oy=r.y;robMove(r,Math.cos(r.face)*r.v*dt,Math.sin(r.face)*r.v*dt);
-    const moved=Math.hypot(r.x-ox,r.y-oy)/dt;if(moved<r.v*.5)r.v=Math.max(moved,r.v*.5)}}}   // pressed against a wall: loses speed
+    const moved=Math.hypot(r.x-ox,r.y-oy)/dt;if(moved<r.v*.5)r.v=Math.max(moved,r.v*.5)}}
+  // never in the same spot: any two robots closer than ROB_SEP are eased apart (one lying dormant or standing up isn't moved)
+  const rs=sprites.filter(q=>q.t=='robot');
+  for(let i=0;i<rs.length;i++)for(let j=i+1;j<rs.length;j++){const a=rs[i],b=rs[j];let dx=b.x-a.x,dy=b.y-a.y,dd=Math.hypot(dx,dy);if(dd>=ROB_SEP)continue;
+    if(dd<1e-4){const t=(i*2.4+j)%6.28;dx=Math.cos(t);dy=Math.sin(t);dd=1e-4}else{dx/=dd;dy/=dd}
+    const ma=a.st>=4,mb=b.st>=4;if(!ma&&!mb)continue;const push=(ROB_SEP-dd)*(ma&&mb?.5:1);
+    if(ma)robMove(a,-dx*push,-dy*push);if(mb)robMove(b,dx*push,dy*push)}}   // pressed against a wall: loses speed (above)
 // ---- robot servo whine: one voice per awake robot; higher and harder the faster it moves or turns, louder the closer it is ----
 const SERVO_VOL=.35,SERVO_FT=90;   // loudest right next to you; silent past 90 ft
 const servos=new Map();
@@ -2006,7 +2020,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v176</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v177</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
