@@ -1452,7 +1452,7 @@ function warpQuad(img,iw,ih,Q,n,cx2=ctx){const ctx=cx2;
 function quadPath(Q,r){const m=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2],s=m(Q[0],Q[1]);ctx.beginPath();ctx.moveTo(s[0],s[1]);
   for(let i=1;i<=4;i++){const a=Q[i%4],b=Q[(i+1)%4];ctx.arcTo(a[0],a[1],b[0],b[1],r)}ctx.closePath()}
 const devDark=document.createElement('canvas');let devDarkLv=-1;
-const MAP_OPEN='#2c5ccc',MAP_YOU='#8fdcff';   // device map: open floor dark blue, you light blue
+const MAP_OPEN='#2c5ccc',MAP_YOU='#8fdcff';const MAP_EDGE=.45,MAP_FADE=1.6,MAP_OPEN_RGBA=k=>`rgba(44,92,204,${k})`;   // how strong the blue still is right at the edge of the seen floor   // device map: open floor dark blue, you light blue
 const mapCv=document.createElement('canvas'),mapCtx=mapCv.getContext('2d'),glowA=document.createElement('canvas'),glowB=document.createElement('canvas');
 function deviceArt(){const lv=Math.round(dk*24);if(lv==0)return devImg;
   if(lv!=devDarkLv&&devGlow.complete){devDarkLv=lv;devDark.width=DEV.w;devDark.height=DEV.h;const g=devDark.getContext('2d');
@@ -1544,6 +1544,19 @@ function drawPhone(){
   const shown=(x,y)=>seen[y*N+x]||(sWall(x-1,y)||sWall(x+1,y))&&(sWall(x,y-1)||sWall(x,y+1));
   if(!inDesert){   // the data hall: only the open floor you've seen (dark blue), no walls; the elevator door still marked so you can find the way out
     m.fillStyle=MAP_OPEN;for(let y=Y0;y<=Y1;y++)for(let x=X0;x<=X1;x++)if(map[y][x]===0&&(seen[y*N+x]||(x==(px|0)&&y==(py|0))))m.fillRect(x-.04,y-.04,1.08,1.08);
+    // where seen floor meets floor you haven't seen yet: no hard edge, the blue fades out into the dark that way
+    {const sn=(x,y)=>seen[y*N+x]||(x==(px|0)&&y==(py|0)),un=(x,y)=>x>=0&&y>=0&&x<N&&y<N&&map[y][x]===0&&!sn(x,y),E=MAP_EDGE;
+     for(let y=Y0;y<=Y1;y++)for(let x=X0;x<=X1;x++){if(map[y][x]!==0||!sn(x,y))continue;
+      for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){if(!un(x+dx,y+dy))continue;
+        const cx=x+.5-dx*.5,cy=y+.5-dy*.5,ex=x+.5+dx*.5,ey=y+.5+dy*.5,L=MAP_FADE;   // this square's far side, and its edge toward the unseen one
+        // inside this square: thin the blue from the middle to the edge
+        let g=m.createLinearGradient(cx,cy,ex,ey);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,`rgba(0,0,0,${1-E})`);
+        m.globalCompositeOperation='destination-out';m.fillStyle=g;
+        if(dx)m.fillRect(Math.min(cx,ex)-.04,y-.04,1.08,1.08);else m.fillRect(x-.04,Math.min(cy,ey)-.04,1.08,1.08);
+        // past the edge: a little more blue, fading to nothing
+        m.globalCompositeOperation='source-over';g=m.createLinearGradient(ex,ey,ex+dx*L,ey+dy*L);g.addColorStop(0,MAP_OPEN_RGBA(E));g.addColorStop(1,MAP_OPEN_RGBA(0));m.fillStyle=g;
+        if(dx)m.fillRect(Math.min(ex,ex+dx*L),y,L,1);else m.fillRect(x,Math.min(ey,ey+dy*L),1,L)}}
+     m.globalCompositeOperation='source-over'}
     m.fillStyle='#4dff8a';for(let y=Y0;y<=Y1;y++)for(let x=X0;x<=X1;x++)if(map[y][x]==6&&seen[y*N+x])m.fillRect(x-.01,y-.01,1.02,1.02)}
   else for(let y=Y0;y<=Y1;y++)for(let x=X0;x<=X1;x++){const v=map[y][x];if(!v||v==9||!shown(x,y))continue;m.fillStyle=v==6?'#4dff8a':'#62c4e6';m.fillRect(x-.01,y-.01,1.02,1.02)}
   if(inDesert){const r=Math.max(.2,1.3/cs);m.fillStyle='#5dea8c';   // bushes you've seen: small dots that stay visible when zoomed out
@@ -1962,7 +1975,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v169</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v170</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
