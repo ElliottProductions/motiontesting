@@ -1271,11 +1271,41 @@ function drawSun(){const d=Math.atan2(Math.sin(SUN_A-ang),Math.cos(SUN_A-ang));i
   if(zb[Math.max(0,Math.min(W-1,x|0))]<50)return;
   const g=ctx.createRadialGradient(x,y,r*.6,x,y,r*5);g.addColorStop(0,'rgba(255,250,225,.55)');g.addColorStop(1,'rgba(255,240,200,0)');
   ctx.fillStyle=g;ctx.fillRect(x-r*5,y-r*5,r*10,r*10);ctx.fillStyle='#fffbe8';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill()}
+// ---- beyond the exit door: a forest, 10 ft behind the wall, seen through the porthole (and the doorway once the door opens) ----
+// Each window pixel follows your line of sight on past the wall to the picture, so it shifts as you move like a real view.
+const FOREST_D=10/12,FOREST_W=5,FOREST_Z0=-.15;   // 10 ft back; the picture is 5 squares (60 ft) wide; its bottom edge a little below floor level
+let FOR=null,FOR_W=0,FOR_H=0;{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=FOR_W=im.width;c.height=FOR_H=im.height;
+  const g=c.getContext('2d');g.drawImage(im,0,0);FOR=new Uint32Array(g.getImageData(0,0,FOR_W,FOR_H).data.buffer)};im.src='forest.jpg'}
+// which pixels of each exit texture are window: porthole glass on the shut door, the open doorway (beside the swinging door) once it opens
+const DOOR_X0=70,DOOR_W=70,DOOR_Y0=79,PORT_X=34.9,PORT_Y=49.3,PORT_R=15.5;   // where the door sits on the exit texture (pixels)
+const exitWin={};
+function exitWinFor(id){if(exitWin[id])return exitWin[id];const m=new Uint8Array(TW*TW),swing=id==10?.35:id==11?.7:id==8?1:0;
+  const vis=DOOR_W*Math.cos(swing*80*Math.PI/180),k=vis/DOOR_W;
+  for(let y=0;y<TW;y++)for(let x=0;x<TW;x++){let w=0;
+    if(swing>0&&x>=DOOR_X0&&x<DOOR_X0+DOOR_W&&y>=DOOR_Y0)w=x>=DOOR_X0+(swing>=1?10:vis)?1:0;   // the open doorway, past the door's edge
+    {const cx=DOOR_X0+PORT_X*k,rx=Math.max(.5,PORT_R*k),dx=(x-cx)/rx,dy=(y-DOOR_Y0-PORT_Y)/PORT_R;if(swing<1&&dx*dx+dy*dy<1)w=2}   // porthole glass (squashed as the door turns away)
+    m[y*TW+x]=w}
+  return exitWin[id]=m}
 function wallColumn(x,perp,mx,my,side,rx,ry,exitTex,fr){
+  if(map[my][mx]==6&&FOR&&exitWall)return exitColumn(x,perp,mx,my,side,rx,ry,exitTex,fr);
   const mv=map[my][mx],TT=TEX[mv==6?exitTex:mv][fr],lh=F/perp,top=HZ-lh/2,tex=TT[side],em=TT[2];
   let wx=side==0?py+perp*ry:px+perp*rx;wx-=Math.floor(wx);let tx=wx*TW|0;if((side==0&&rx<0)||(side==1&&ry>0))tx=TW-1-tx;
   const y0=Math.max(0,Math.ceil(top)),y1=Math.min(H,top+lh),L=dk>0?lightAt(perp):1,kr=L*(1-dk*.18)*256|0,kg=L*(1-dk*.08)*256|0,kb=L*256|0;
   for(let y=y0;y<y1;y++){const i=(((y-top)*TW/lh)&(TW-1))*TW+tx,c=tex[i],e=dk>0?em[i]:256;
+    buf[y*W+x]=(0xff000000|((((c>>16)&255)*(e>kb?e:kb)>>8)<<16)|((((c>>8)&255)*(e>kg?e:kg)>>8)<<8)|((c&255)*(e>kr?e:kr)>>8))>>>0}}
+function exitColumn(x,perp,mx,my,side,rx,ry,exitTex,fr){
+  const TT=TEX[exitTex][fr],lh=F/perp,top=HZ-lh/2,tex=TT[side],em=TT[2],win=exitWinFor(exitTex);
+  let wx=side==0?py+perp*ry:px+perp*rx;wx-=Math.floor(wx);let tx=wx*TW|0;if((side==0&&rx<0)||(side==1&&ry>0))tx=TW-1-tx;
+  const y0=Math.max(0,Math.ceil(top)),y1=Math.min(H,top+lh),L=dk>0?lightAt(perp):1,kr=L*(1-dk*.18)*256|0,kg=L*(1-dk*.08)*256|0,kb=L*256|0;
+  // where this column's line of sight meets the forest picture
+  const bx=exitWall.dx,by=exitWall.dy,wf=wallPoint(.5),rb=rx*bx+ry*by,tb=rb>.01?(FOREST_D+(wf[0]-px)*bx+(wf[1]-py)*by)/rb:0;
+  const ax=px+tb*rx-wf[0],ay=py+tb*ry-wf[1],along=ax*-by+ay*bx,fu=Math.floor((along/FOREST_W+.5)*FOR_W),fOK=tb>0&&fu>=0&&fu<FOR_W,FH=FOREST_W*FOR_H/FOR_W;
+  for(let y=y0;y<y1;y++){const i=(((y-top)*TW/lh)&(TW-1))*TW+tx,w=win[i];
+    if(w&&fOK){const z=EYE+(HZ-y)*tb/F,fv=Math.floor((1-(z-FOREST_Z0)/FH)*FOR_H);
+      if(fv>=0&&fv<FOR_H){let f=FOR[fv*FOR_W+fu];
+        if(w==2){const g=tex[i];f=(0xff000000|((((f>>16)&255)*17+((g>>16)&255)*3)/20)<<16|((((f>>8)&255)*17+((g>>8)&255)*3)/20)<<8|(((f&255)*17+(g&255)*3)/20))>>>0}   // through the glass: a little of the glass shows
+        buf[y*W+x]=f;continue}}
+    const c=tex[i],e=dk>0?em[i]:256;
     buf[y*W+x]=(0xff000000|((((c>>16)&255)*(e>kb?e:kb)>>8)<<16)|((((c>>8)&255)*(e>kg?e:kg)>>8)<<8)|((c&255)*(e>kr?e:kr)>>8))>>>0}}
 // one column of a box face, heights z0..z1 (0 = ground, 1 = top); top: the texture's top edge sits at this height
 function faceColumn(x,perp,u,inner,door,z0,z1,top){
@@ -1438,6 +1468,9 @@ function render(now){
       let wx=side==0?py+perp*ry:px+perp*rx;wx-=Math.floor(wx);
       let tx=wx*TW|0;if((side==0&&rx<0)||(side==1&&ry>0))tx=TW-1-tx;
       const y0=Math.max(0,Math.ceil(top)),y1=Math.min(H,top+lh);
+      if(mv==6&&FOR&&exitWall){   // the exit wall: its window looks through to the forest beyond
+        for(let y=0;y<y0;y++)buf[y*W+x]=dk>0?ceilRow[y]:CEIL;exitColumn(x,perp,mx,my,side,rx,ry,exitTex,fr);
+        for(let y=Math.max(y0,Math.ceil(y1));y<H;y++)buf[y*W+x]=dk>0?floorRow[y]:FLOOR;continue}
       if(dk<=0){
         for(let y=0;y<y0;y++)buf[y*W+x]=CEIL;
         for(let y=y0;y<y1;y++)buf[y*W+x]=tex[(((y-top)*TW/lh)&(TW-1))*TW+tx];
@@ -2045,7 +2078,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v186</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v187</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
