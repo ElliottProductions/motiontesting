@@ -207,7 +207,7 @@ let TOWER=null,TOW_W=0,TOW_H=0,TDOOR=null,TD_W=0,TD_H=0;
 for(const[src,k]of[['tower.png',0],['towerdoor.png',1]]){const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=im.width;c.height=im.height;
   const g=c.getContext('2d');g.drawImage(im,0,0);const a=new Uint32Array(g.getImageData(0,0,im.width,im.height).data.buffer).map(p=>(p>>>24)>127?(p|0xff000000)>>>0:0);
   if(k){TDOOR=a;TD_W=im.width;TD_H=im.height}else{TOWER=a;TOW_W=im.width;TOW_H=im.height}};im.src=src}
-const TOW_HT=2*177/256;let TOW_R=1.38,TOWER_AT=null;   // twice the door's height; its radius (set from the picture's shape when the forest's built)
+const TOW_HT=4*177/256;let TOW_R=2.76,TOWER_AT=null;   // four times the door's height (about 33 ft); its radius (set from the picture's shape when the forest's built)
 // the forest's wall: a concrete bunker, twice as tall as the door, repeated along the wall (every other one mirrored); the porthole door is in the one behind you
 let BUNK=null,BUNKD=null,BUNK_W=0,BUNK_H=0;
 for(const[src,door]of[['bunker_plain.png',0],['bunker.png',1]]){const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=BUNK_W=im.width;c.height=BUNK_H=im.height;
@@ -525,7 +525,7 @@ function forestFloor(){return playList().length+1}   // it comes after the floor
 function buildForest(){box=null;inDesert=false;inForest=true;pocketT=-1;if(!songHeld){songStop();songAt=null;radioObj=null}
   N=41;const c=N>>1;
   map=Array.from({length:N},(_,y)=>Uint8Array.from({length:N},(_,x)=>x==0||y==0||x==N-1||y==N-1?9:0));   // 9: invisible edge
-  TOW_R=TOW_HT*(TOW_W||768)/(TOW_H||385)/2;TOWER_AT={x:c+.5,y:N-11.5};
+  TOW_R=TOW_HT*(TOW_W||768)/(TOW_H||385)/2;TOWER_AT={x:c+.5,y:N-12.5};
   px=c+.5;py=TOWER_AT.y-TOW_R-.55;ang=-Math.PI/2;   // the bunker's door is right behind you
   sprites=[];screens=[];goal=[-9,-9];exitWall=null;bag=[];total=0;got=0;
   scan={on:false,i:0,t:0,res:null,blip:false,locked:false};door={open:false,denyT:0,openT:0};
@@ -2173,7 +2173,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v193</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v194</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
