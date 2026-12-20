@@ -202,6 +202,10 @@ const SPR={lamp:makeTex(lampS)},SPRS={lamp:T};
 const BUSH_W=256,BUSH_H=160;let BUSH=null;
 // the forest: ferns (sprite), the forest floor (repeating), and the photo all round as the far view (forest.jpg, loaded with the exit door's view)
 const FERN_W=256,FERN_H=160;let FERN=null,GROUND=null;
+// the forest's wall: a concrete bunker, twice as tall as the door, repeated along the wall (every other one mirrored); the porthole door is in the one behind you
+let BUNK=null,BUNKD=null,BUNK_W=0,BUNK_H=0;
+for(const[src,door]of[['bunker_plain.png',0],['bunker.png',1]]){const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=BUNK_W=im.width;c.height=BUNK_H=im.height;
+  const g=c.getContext('2d');g.drawImage(im,0,0);const a=new Uint32Array(g.getImageData(0,0,im.width,im.height).data.buffer).map(p=>(p>>>24)>127?(p|0xff000000)>>>0:0);if(door)BUNKD=a;else BUNK=a};im.src=src}
 {const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=FERN_W;c.height=FERN_H;const g=c.getContext('2d');g.drawImage(im,0,0,FERN_W,FERN_H);
   const a=new Uint32Array(g.getImageData(0,0,FERN_W,FERN_H).data.buffer).map(p=>(p>>>24)>110?(p|0xff000000)>>>0:0);
   const f=new Uint32Array(a.length);for(let y=0;y<FERN_H;y++)for(let x=0;x<FERN_W;x++)f[y*FERN_W+x]=a[y*FERN_W+FERN_W-1-x];FERN=[a,f]};im.src='fern.png'}
@@ -1331,7 +1335,14 @@ function exitWinFor(id){if(exitWin[id])return exitWin[id];const m=new Uint8Array
     {const cx=DOOR_X0+PORT_X*k,rx=Math.max(.5,PORT_R*k),dx=(x-cx)/rx,dy=(y-DOOR_Y0-PORT_Y)/PORT_R;if(swing<1&&dx*dx+dy*dy<1)w=2}   // porthole glass (squashed as the door turns away)
     m[y*TW+x]=w}
   return exitWin[id]=m}
+const BUNK_HT=2*177/256,BUNK_DU=(.33*1106-8)/(1106-16);   // its height: twice the door's (squares); where the door sits across it
+function bunkerColumn(x,perp,side,rx,ry){
+  const BW=BUNK_HT*BUNK_W/BUNK_H,c=(N>>1)+.5,s0=c-BUNK_DU*BW,sx=side==1?px+perp*rx:py+perp*ry,m=(sx-s0)/BW,k=Math.floor(m);let u=m-k;if(k&1)u=1-u;
+  const tex=k==0?BUNKD:BUNK,tu=Math.min(BUNK_W-1,u*BUNK_W|0),yT=HZ-(BUNK_HT-EYE)*F/perp,yB=HZ+EYE*F/perp;
+  for(let y=Math.max(0,Math.ceil(yT));y<Math.min(H,yB);y++){const z=EYE+(HZ-y)*perp/F,tv=Math.min(BUNK_H-1,Math.max(0,(1-z/BUNK_HT)*BUNK_H|0)),t=tex[tv*BUNK_W+tu];if(!t)continue;   // the sky round its outline: the forest shows through
+    const o=shadeC(t,FOREST_L);buf[y*W+x]=z<FOG_H?fogMix(o,fogAt(perp,z)):o}}
 function wallColumn(x,perp,mx,my,side,rx,ry,exitTex,fr){
+  if(inForest&&BUNK&&BUNKD&&(map[my][mx]==12||map[my][mx]==13))return bunkerColumn(x,perp,side,rx,ry);
   if(map[my][mx]==6&&FOR&&exitWall)return exitColumn(x,perp,mx,my,side,rx,ry,exitTex,fr);
   const mv=map[my][mx],TT=TEX[mv==6?exitTex:mv][fr],lh=F/perp,top=HZ-lh/2,tex=TT[side],em=TT[2];
   let wx=side==0?py+perp*ry:px+perp*rx;wx-=Math.floor(wx);let tx=wx*TW|0;if((side==0&&rx<0)||(side==1&&ry>0))tx=TW-1-tx;
@@ -2132,7 +2143,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v189</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v190</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
