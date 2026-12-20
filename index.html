@@ -1183,6 +1183,9 @@ function update(dt){
   const wf=exitWall?wallPoint(.5):null,wallD=wf?(wf[0]-px)*exitWall.dx+(wf[1]-py)*exitWall.dy:9;
   const inGoal=(px|0)==goal[0]&&(py|0)==goal[1],atWall=inGoal&&wallD<.3;
   if(!inGoal||wallD>.45)scan.locked=false;
+  // the door's open: walk into the doorway (not beside it) and you're through: the floor's done, on to the next
+  if(door.open&&door.openT>.6&&inGoal&&wallD<.26&&state=='play'){const w0=wallPoint(0),w1=wallPoint(1),u=(px-w0[0])*(w1[0]-w0[0])+(py-w0[1])*(w1[1]-w0[1]);
+    if(u>DOOR_X0/TW-.03&&u<(DOOR_X0+DOOR_W)/TW+.03){finishFloor();return}}
   if(atWall&&!scan.on&&!scan.locked&&!door.open){
     if(bag.length){dropRadio();pocketT=-1;badgeLow=-1;scan.on=true;scan.i=0;scan.t=0;scan.res=null;scan.blip=false;badgeT=-1}
     else{scan.locked=true;toast=1.8;toastMsg='NO ID BADGE'}}
@@ -2078,7 +2081,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v187</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v188</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
