@@ -281,17 +281,38 @@ function robotsStep(dt){hurt=Math.max(0,hurt-dt*1.6);let rf=false;
     if(dd<1e-4){const t=(i*2.4+j)%6.28;dx=Math.cos(t);dy=Math.sin(t);dd=1e-4}else{dx/=dd;dy/=dd}
     const ma=a.st>=4,mb=b.st>=4;if(!ma&&!mb)continue;const push=(ROB_SEP-dd)*(ma&&mb?.5:1);
     if(ma)robMove(a,-dx*push,-dy*push);if(mb)robMove(b,dx*push,dy*push)}}   // pressed against a wall: loses speed (above)
+// ---- binaural placement for sounds out in the world (the screens, the radio's song, the robots) ----
+// One chain per sound: [behind: highs rolled off] -> [above: a lift round 8.5 kHz] -> two ears, each [delay] -> [low-pass] -> [gain].
+//  ITD: the far ear hears it up to 0.65 ms later (most when it's straight to one side).
+//  ILD + head shadow: the far ear is quieter (farK: its level when the sound's fully to the side) and loses its highs (down to ~2.5 kHz).
+//  Behind you: highs rolled off toward ~6.5 kHz (the ears' own shape). Above you: up to +6 dB round 8.5 kHz.
+function binaural(){const inp=ac.createGain(),back=ac.createBiquadFilter(),top=ac.createBiquadFilter(),mg=ac.createChannelMerger(2),E=[];
+  back.type='lowpass';back.frequency.value=20000;back.Q.value=.5;top.type='peaking';top.frequency.value=8500;top.Q.value=.9;top.gain.value=0;
+  inp.connect(back);back.connect(top);
+  for(let i=0;i<2;i++){const d=ac.createDelay(.01),f=ac.createBiquadFilter(),g=ac.createGain();f.type='lowpass';f.frequency.value=20000;f.Q.value=.5;g.gain.value=0;
+    top.connect(d);d.connect(f);f.connect(g);g.connect(mg,0,i);E.push({d,f,g})}
+  mg.connect(ac.destination);
+  return{inp,mg,
+    // az: where it is round you (0 ahead, +pi/2 to your right, pi behind); el: how far above (+) or below ear level (radians); vol: overall level
+    set(az,el,vol,farK=.4,backHz=20000){const t=ac.currentTime,sn=Math.sin(az),c=Math.cos(az),a=Math.abs(sn),near=sn>=0?1:0,far=1-near;
+      E[near].g.gain.setTargetAtTime(vol,t,.05);E[far].g.gain.setTargetAtTime(vol*(1-(1-farK)*a),t,.05);
+      E[near].d.delayTime.setTargetAtTime(0,t,.05);E[far].d.delayTime.setTargetAtTime(.00065*a,t,.05);
+      E[near].f.frequency.setTargetAtTime(20000,t,.08);E[far].f.frequency.setTargetAtTime(2500*Math.pow(8,1-a),t,.08);
+      back.frequency.setTargetAtTime(Math.min(backHz,c>=0?20000:20000*Math.pow(.33,-c)),t,.08);
+      top.gain.setTargetAtTime(el>0?6*Math.min(1,el/(Math.PI/4)):0,t,.1)},
+    stop(){try{mg.disconnect()}catch(e){}}}}
+const relAz=(x,y)=>Math.atan2(y-py,x-px)-ang;   // where a point is round you (+ = to your right)
 // ---- robot servo whine: one voice per awake robot; higher and harder the faster it moves or turns, louder the closer it is ----
 const SERVO_VOL=.35,SERVO_FT=90;   // loudest right next to you; silent past 90 ft
 const servos=new Map();
 function servoVoice(){const o1=ac.createOscillator(),o2=ac.createOscillator(),bp=ac.createBiquadFilter(),hp=ac.createBiquadFilter(),trem=ac.createGain(),
-    lfo=ac.createOscillator(),lfoG=ac.createGain(),L=ac.createGain(),R=ac.createGain(),mg=ac.createChannelMerger(2);
+    lfo=ac.createOscillator(),lfoG=ac.createGain(),bin=binaural();
   o1.type='sawtooth';o2.type='square';o1.frequency.value=1600;o2.frequency.value=1600*1.503;   // a motor's whine with a gear's edge on it
   bp.type='bandpass';bp.Q.value=2.5;bp.frequency.value=2200;hp.type='highpass';hp.frequency.value=900;
   lfo.type='sine';lfo.frequency.value=27;lfoG.gain.value=.35;trem.gain.value=.65;lfo.connect(lfoG);lfoG.connect(trem.gain);   // gear chatter
   const g2=ac.createGain();g2.gain.value=.35;o1.connect(bp);o2.connect(g2);g2.connect(bp);bp.connect(hp);hp.connect(trem);
-  L.gain.value=R.gain.value=0;trem.connect(L);trem.connect(R);L.connect(mg,0,0);R.connect(mg,0,1);mg.connect(ac.destination);
-  o1.start();o2.start();lfo.start();return{o1,o2,bp,lfo,L,R,stop(){try{o1.stop();o2.stop();lfo.stop()}catch(e){}try{mg.disconnect()}catch(e){}}}}
+  trem.connect(bin.inp);
+  o1.start();o2.start();lfo.start();return{o1,o2,bp,lfo,bin,stop(){try{o1.stop();o2.stop();lfo.stop()}catch(e){}bin.stop()}}}
 function servoAudio(dt){if(!ac)return;const t=ac.currentTime,live=new Set();
   if(state=='play')for(const r of sprites){if(r.t!='robot'||!(r.st>0))continue;live.add(r);
     let v=servos.get(r);if(!v){try{v=servoVoice()}catch(e){continue}servos.set(r,v)}
@@ -301,10 +322,9 @@ function servoAudio(dt){if(!ac)return;const t=ac.currentTime,live=new Set();
     const a=r.st<4?.55+.35*Math.sin(r.st*Math.PI):Math.min(1.3,.2+.8*(r.v||0)/ROB_SPEED+.35*Math.min(1,r._tr/2)+(r.back>0?.3:0));
     const f=1500+1100*a+Math.sin(performance.now()*.004+r.x)*60;
     v.o1.frequency.setTargetAtTime(f,t,.05);v.o2.frequency.setTargetAtTime(f*1.503,t,.05);v.bp.frequency.setTargetAtTime(f*1.3,t,.05);v.lfo.frequency.setTargetAtTime(18+22*a,t,.1);
-    const ft=Math.hypot(r.x-px,r.y-py)*FT,vol=SERVO_VOL*Math.max(0,1-ft/SERVO_FT)**2*Math.min(1,.45+.55*a),
-      pn=ft<3?0:Math.sin(Math.atan2(r.y-py,r.x-px)-ang),Rr=.5+.4*pn,Ll=1-Rr,m=Math.max(Ll,Rr);   // pn: +1 = to your right
-    v.L.gain.setTargetAtTime(vol*Ll/m,t,.05);v.R.gain.setTargetAtTime(vol*Rr/m,t,.05)}
-  for(const[r,v]of servos)if(!live.has(r)){v.L.gain.setTargetAtTime(0,t,.05);v.R.gain.setTargetAtTime(0,t,.05);
+    const ft=Math.hypot(r.x-px,r.y-py)*FT,vol=SERVO_VOL*Math.max(0,1-ft/SERVO_FT)**2*Math.min(1,.45+.55*a);
+    v.bin.set(ft<3?0:relAz(r.x,r.y),Math.atan2(.55-EYE,Math.max(.1,ft/FT)),vol,.25)}   // its motors sit about at chest height
+  for(const[r,v]of servos)if(!live.has(r)){v.bin.set(0,0,0);
     if(!sprites.includes(r)){const vv=v;setTimeout(()=>vv.stop(),300);servos.delete(r)}}}   // a robot left behind on another floor: its voice goes
 {const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=RAD_W;c.height=RAD_H;const g=c.getContext('2d');g.drawImage(im,0,0);
   RADIO=new Uint32Array(g.getImageData(0,0,RAD_W,RAD_H).data.buffer).slice()};im.src='radio.png'}
@@ -370,9 +390,9 @@ fetch('screen.mp4').then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>{vid.src
 // decoded straight into the sound engine (iPhones don't reliably play several audio/video elements at once)
 let songHeld=false,sgL=null,sgR=null,songFade=1,songBuf=null,songNode=null,songData=fetch('song.mp3').then(r=>r.arrayBuffer()).catch(()=>null);
 const SONG_A=1.95,SONG_B=50.3,SONG_SILENT_FT=600,SONG_HELD_VOL=.6;   // play and loop only the music: skips the 2 s of silence at the start and the 2.7 s at the end
-let songLP=null;   // the song's muffler: closes down when the song is behind you
+let songLP=null,songBin=null,vsrc=null;const scrBin=new Map();   // the song's muffler (closes down when it's behind you) and its binaural chain; the screens' video, one chain per screen
 function songStart(){if(!ac||!sgL||songNode)return;
-  const go=()=>{if(songNode||!songHeld&&(!inDesert||desertDone))return;const n=ac.createBufferSource();n.buffer=songBuf;n.loop=true;n.loopStart=SONG_A;n.loopEnd=Math.min(SONG_B,songBuf.duration);n.connect(songLP||sgL);if(!songLP)n.connect(sgR);n.start(0,SONG_A);songNode=n};
+  const go=()=>{if(songNode||!songHeld&&(!inDesert||desertDone))return;const n=ac.createBufferSource();n.buffer=songBuf;n.loop=true;n.loopStart=SONG_A;n.loopEnd=Math.min(SONG_B,songBuf.duration);n.connect(songLP||songBin.inp);n.start(0,SONG_A);songNode=n};
   if(songBuf)go();else songData.then(d=>d&&ac.decodeAudioData(d.slice(0),b=>{songBuf=b;go()},()=>{}))}
 function songStop(){if(songNode){try{songNode.stop()}catch(e){}songNode=null}}
 // ---------- opening music ----------
@@ -408,10 +428,9 @@ function startAV(){wantPlay=true;
   try{if(!ac){const AC=window.AudioContext||window.webkitAudioContext;ac=new AC();
     const src=ac.createMediaElementSource(vid),mg=ac.createChannelMerger(2);
     gL=ac.createGain();gR=ac.createGain();gL.gain.value=gR.gain.value=0;
-    src.connect(gL);src.connect(gR);gL.connect(mg,0,0);gR.connect(mg,0,1);mg.connect(ac.destination);makeHum();
-    try{const m2=ac.createChannelMerger(2);sgL=ac.createGain();sgR=ac.createGain();sgL.gain.value=sgR.gain.value=0;
-      sgL.connect(m2,0,0);sgR.connect(m2,0,1);m2.connect(ac.destination);
-      try{songLP=ac.createBiquadFilter();songLP.type='lowpass';songLP.frequency.value=18000;songLP.Q.value=.5;songLP.connect(sgL);songLP.connect(sgR)}catch(e){songLP=null}}catch(e){sgL=sgR=null}}
+    src.connect(gL);src.connect(gR);gL.connect(mg,0,0);gR.connect(mg,0,1);mg.connect(ac.destination);makeHum();vsrc=src;   // (gL/gR stay silent: each screen has its own binaural chain)
+    try{songBin=binaural();sgL=songBin;   // the song: its muffler, then placed round you
+      try{songLP=ac.createBiquadFilter();songLP.type='lowpass';songLP.frequency.value=18000;songLP.Q.value=.5;songLP.connect(songBin.inp)}catch(e){songLP=null;sgL=null}}catch(e){sgL=null}}
     if(ac.state=='suspended')ac.resume()}catch(e){gL=gR=null}
   vidPlay();
   if(inDesert&&!desertDone)songStart()}
@@ -440,23 +459,28 @@ function makeHum(){try{
 const panMax=ft=>ft<10?65:ft<20?75:ft<30?80:90;   // % in the near ear when the screen is straight to that side
 function updateAudio(){
   let Lt=0,Rt=0,n=0,near=Infinity;
+  const liveS=new Set();
   for(const sc of screens){const ft=Math.hypot(sc.x-px,sc.y-py,ZC-EYE)*FT;if(ft<near)near=ft;if(ft>=HEAR_FT)continue;n++;
     const vol=ft<=MAIN_FT?1-ft/MAIN_FT*.92:.08*(1-(ft-MAIN_FT)/(HEAR_FT-MAIN_FT)),   // 8% at 55 ft, fading to 0 at 80 ft
       p=Math.sin(Math.atan2(sc.y-py,sc.x-px)-ang);   // p: +1 = directly right, -1 = directly left
     const R=.5+(panMax(ft)/100-.5)*p,L=1-R,m=Math.max(L,R);
-    Lt+=vol*L/m;Rt+=vol*R/m}
+    Lt+=vol*L/m;Rt+=vol*R/m;
+    if(vsrc&&state=='play'){let b=scrBin.get(sc);if(!b){try{b=binaural();vsrc.connect(b.inp);scrBin.set(sc,b)}catch(e){b=null}}   // placed round you: up on the ceiling, so a little 'above'
+      if(b){liveS.add(sc);const pm=panMax(ft)/100;b.set(relAz(sc.x,sc.y),Math.atan2(ZC-EYE,Math.max(.05,Math.hypot(sc.x-px,sc.y-py))),vol*.8,(1-pm)/pm)}}}
+  for(const[sc,b]of scrBin)if(!liveS.has(sc)){b.set(0,0,0);if(!screens.includes(sc)){try{vsrc.disconnect(b.inp)}catch(e){}const bb=b;setTimeout(()=>bb.stop(),300);scrBin.delete(sc)}}
   if(state!='play'){Lt=Rt=0}
   Lt=Math.min(1,Lt);Rt=Math.min(1,Rt);
-  if(gL){const t=ac.currentTime;gL.gain.setTargetAtTime(Lt,t,.05);gR.gain.setTargetAtTime(Rt,t,.05)}
+  if(gL){const t=ac.currentTime;gL.gain.setTargetAtTime(0,t,.05);gR.gain.setTargetAtTime(0,t,.05)}
   else vid.volume=Math.max(Lt,Rt);
   if(humG)humG.gain.setTargetAtTime(state=='play'&&!inDesert&&!inForest?HUM:0,ac.currentTime,.25);   // steady hum everywhere in the data hall (no ducking near screens); none in the desert
-  {let sl=0,sr=0;   // the song: one source, same loudness and left/right rules as a ceiling screen
-   if(songHeld&&(state=='play'||state=='done')){sl=sr=SONG_HELD_VOL}   // in your hand: the same in both ears, wherever you are
+  {let vol=0,az=0,el=0,farK=1;   // the song: one source, same loudness rules as a ceiling screen
+   if(songHeld&&(state=='play'||state=='done')){vol=SONG_HELD_VOL}   // in your hand: the same in both ears, wherever you are
    else if(songAt&&state=='play'){const ft=Math.hypot(songAt.x-px,songAt.y-py,.2)*FT;
      // close up: like a screen (8% at 55 ft); further out it keeps fading, to silence at 600 ft
-     {const vol=(ft<=MAIN_FT?1-ft/MAIN_FT*.92:.08*Math.max(0,1-(ft-MAIN_FT)/(SONG_SILENT_FT-MAIN_FT))**2)*songFade,p=ft<3?0:Math.sin(Math.atan2(songAt.y-py,songAt.x-px)-ang);
-       const pm=ft<=15?panMax(ft)/100:ft>=20?1:panMax(ft)/100+(1-panMax(ft)/100)*(ft-15)/5,R=.5+(pm-.5)*p,L=1-R,m=Math.max(L,R);sl=vol*L/m;sr=vol*R/m   /* open desert, no walls to bounce off: past 15 ft, a sound off to one side is in that ear only */}}
-   if(sgL){const t=ac.currentTime;sgL.gain.setTargetAtTime(sl,t,.05);sgR.gain.setTargetAtTime(sr,t,.05)}
+     vol=(ft<=MAIN_FT?1-ft/MAIN_FT*.92:.08*Math.max(0,1-(ft-MAIN_FT)/(SONG_SILENT_FT-MAIN_FT))**2)*songFade;
+     if(ft>=3){az=relAz(songAt.x,songAt.y);el=Math.atan2(.1-EYE,Math.hypot(songAt.x-px,songAt.y-py));
+       const pm=ft<=15?panMax(ft)/100:ft>=20?1:panMax(ft)/100+(1-panMax(ft)/100)*(ft-15)/5;farK=(1-pm)/pm}}   /* open desert, no walls to bounce off: past 15 ft, a sound off to one side is in that ear only */
+   if(songBin)songBin.set(az,el,vol,farK)
    // behind you: muffled (high notes rolled off), smoothly more so the further round it is; not when you're right next to it
    if(songLP&&songHeld)songLP.frequency.setTargetAtTime(18000,ac.currentTime,.08);
    else if(songLP&&songAt){const ft=Math.hypot(songAt.x-px,songAt.y-py)*FT,bk=ft<3?0:(1-Math.cos(Math.atan2(songAt.y-py,songAt.x-px)-ang))/2*Math.min(1,(ft-3)/7);
@@ -2179,7 +2203,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v197</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v198</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
