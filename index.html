@@ -1602,24 +1602,30 @@ function render(now){
           buf[i]=(0xff000000|((((p>>16)&255)*q+((c>>16)&255)*k)>>8<<16)|((((p>>8)&255)*q+((c>>8)&255)*k)>>8<<8)|(((p&255)*q+(c&255)*k)>>8))>>>0}}
       continue}
     if(o.s.t=='tower'){if(!TOWER)continue;
-      // the picture faces you, standing part way out toward you from the cylinder's centre (so its foot meets the ground about where the wall does):
-      // that point is fixed in the world for where you stand, then projected like anything else, so turning your head doesn't change its size
-      const ux=px-o.s.x,uy=py-o.s.y,ul=Math.hypot(ux,uy)||1,qx=o.s.x+ux/ul*TOW_R*.7-px,qy=o.s.y+uy/ul*TOW_R*.7-py,iv=1/(pX*dY-dX*pY),qtx=iv*(dY*qx-dX*qy),dz=Math.max(.05,iv*(-pY*qx+pX*qy));
-      // sized by its true distance, not by how far ahead it is: near the edge of the view the lens would otherwise stretch it up to ~20% bigger,
-      // which on something this big shows as it 'breathing' when you turn
-      if(dz<=.05)continue;const dd=Math.max(.3,Math.hypot(qx,qy)),sw=2*TOW_R*F/dd,sh=TOW_HT*F/dd,scx=W/2*(1+qtx/dz),bot=HZ+EYE*F/dd,top=bot-sh;
-      const x0=Math.max(0,Math.ceil(scx-sw/2)),x1=Math.min(W,scx+sw/2),y0=Math.max(0,Math.ceil(top)),y1=Math.min(H,bot);
-      for(let x=x0;x<x1;x++){if(dz>=zb[x])continue;o.s.seen=true;const tu=Math.min(TOW_W-1,((x-(scx-sw/2))*TOW_W/sw)|0);
-        for(let y=y0;y<y1;y++){const t=TOWER[Math.min(TOW_H-1,((y-top)*TOW_H/sh)|0)*TOW_W+tu];if(!t)continue;const z=EYE+(HZ-y)*dz/F,cc=shadeC(t,FOREST_L);buf[y*W+x]=z<FOG_H?fogMix(cc,fogAt(dz,z)):cc}}
-      // the door: painted onto the picture itself (same scale, same ground line), so it moves exactly with it. Where it sits across the picture and how
-      // narrow it looks come from where you stand: it's on the cylinder's north face, so walking round slides it toward the edge, and from behind it's gone
-      if(TDOOR){const vx=o.s.x-px,vy=o.s.y-py,vl=Math.hypot(vx,vy)||1,ux2=vx/vl,uy2=vy/vl;   // (ux2,uy2): from you toward the bunker's centre
-        const face=uy2;   // the door looks north: how squarely it faces you (1 = head on, 0 or less = round the side or the back)
-        if(face>.05){const off=-TOW_R*ux2,ppu=F/dd;   // where it sits across the picture: squares to your right of the middle
-          const dw2=.274*face*ppu,dh2=.691*ppu,cx2=scx+off*ppu,b2=bot,t2=b2-dh2;
-          const xa=Math.max(0,Math.ceil(cx2-dw2/2)),xb=Math.min(W,cx2+dw2/2),ya=Math.max(0,Math.ceil(t2)),yb=Math.min(H,b2),dk2=.45+.55*face;   // turned away: a little darker
-          for(let x=xa;x<xb;x++){if(dz>=zb[x])continue;const tu=Math.min(TD_W-1,((x-(cx2-dw2/2))*TD_W/dw2)|0);
-            for(let y=ya;y<yb;y++){const t=TDOOR[Math.min(TD_H-1,((y-t2)*TD_H/dh2)|0)*TD_W+tu];if(!t)continue;const z=EYE+(HZ-y)*dd/F,cc=shadeC(t,FOREST_L*dk2);buf[y*W+x]=z<FOG_H?fogMix(cc,fogAt(dd,z)):cc}}}}
+      /* the picture is a flat panel standing in the world, square-on to the line from you to its middle (which sits part way out from the cylinder's
+         centre toward you). It's drawn column by column like a wall, using the same forward depth as the ground and ferns, so turning your head
+         can't make it slide against them or change size relative to them; only walking changes how it faces you */
+      const ux=px-o.s.x,uy=py-o.s.y,ul=Math.hypot(ux,uy)||1,Qx=o.s.x+ux/ul*TOW_R*.7,Qy=o.s.y+uy/ul*TOW_R*.7,nx=-uy/ul*TOW_R,ny=ux/ul*TOW_R,iv=1/(pX*dY-dX*pY);
+      const prj=(x,y)=>{const qx=x-px,qy=y-py;return[iv*(dY*qx-dX*qy),iv*(-pY*qx+pX*qy)]};
+      let [ax,az]=prj(Qx-nx,Qy-ny),[bx,bz]=prj(Qx+nx,Qy+ny);
+      if(az<=.05&&bz<=.05)continue;
+      const sxA=az>.05?ax/az:-1e9,sxB=bz>.05?bx/bz:-1e9;let flip=false;
+      if((az>.05&&bz>.05&&sxA>sxB)||(az<=.05&&ax>0)||(bz<=.05&&bx<0)){[ax,az,bx,bz]=[bx,bz,ax,az];flip=true}   // A = the end on your left
+      const dtx=bx-ax,dtz=bz-az;let t0=0,t1=1;const NZ=.06;
+      if(az<NZ)t0=(NZ-az)/dtz;if(bz<NZ)t1=(NZ-az)/dtz;
+      const scr=t=>W/2*(1+(ax+t*dtx)/(az+t*dtz));
+      const x0=Math.max(0,Math.ceil(scr(t0))),x1=Math.min(W,scr(t1));
+      /* the door: painted onto the panel (same depth, same ground line). It's on the cylinder's north face, so where it sits across the panel and how
+         narrow it looks come from where you stand; from round the back it's gone */
+      const vx=-ux/ul,vy=-uy/ul,face=vy,dhw=.274*Math.max(0,face)/(4*TOW_R),duc=.5-vx/2,dk2=.45+.55*face;
+      for(let x=x0;x<x1;x++){const c=2*x/W-1,t=(c*az-ax)/(dtx-c*dtz);if(t<t0||t>t1)continue;const tz=az+t*dtz;if(tz>=zb[x])continue;o.s.seen=true;
+        const u=flip?1-t:t,tu=Math.min(TOW_W-1,Math.max(0,(u*TOW_W)|0)),ppu=F/tz,bot=HZ+EYE*ppu,top=bot-TOW_HT*ppu,sh=TOW_HT*ppu;
+        const y0=Math.max(0,Math.ceil(top)),y1=Math.min(H,bot);
+        const inDoor=TDOOR&&face>.05&&Math.abs(u-duc)<dhw,dtop=bot-.691*ppu,du=inDoor?Math.min(TD_W-1,((u-(duc-dhw))/(2*dhw)*TD_W)|0):0;
+        for(let y=y0;y<y1;y++){let t2=0,L=FOREST_L;
+          if(inDoor&&y>=dtop){t2=TDOOR[Math.min(TD_H-1,((y-dtop)*TD_H/(.691*ppu))|0)*TD_W+du];L=FOREST_L*dk2}
+          if(!t2){t2=TOWER[Math.min(TOW_H-1,((y-top)*TOW_H/sh)|0)*TOW_W+tu];L=FOREST_L}
+          if(!t2)continue;const z=EYE+(HZ-y)*tz/F,cc=shadeC(t2,L);buf[y*W+x]=z<FOG_H?fogMix(cc,fogAt(tz,z)):cc}}
       continue}
     if(o.s.t=='fern'){if(!FERN)continue;const tex=FERN[o.s.fl],sw=o.s.wq*F/o.ty,sh=o.s.hq*F/o.ty,scx=W/2*(1+o.tx/o.ty),bot=HZ+EYE*F/o.ty,top=bot-sh;
       const x0=Math.max(0,Math.ceil(scx-sw/2)),x1=Math.min(W,scx+sw/2),y0=Math.max(0,Math.ceil(top)),y1=Math.min(H,bot);
@@ -2203,7 +2209,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v198</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v199</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
