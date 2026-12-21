@@ -1617,9 +1617,11 @@ function render(now){
       const x0=Math.max(0,Math.ceil(scr(t0))),x1=Math.min(W,scr(t1));
       /* the door: painted onto the panel (same depth, same ground line). It's on the cylinder's north face, so where it sits across the panel and how
          narrow it looks come from where you stand; from round the back it's gone */
-      const vx=-ux/ul,vy=-uy/ul,face=vy,dhw=.274*Math.max(0,face)/(4*TOW_R),duc=.5-vx/2,dk2=.45+.55*face;
+      const vy=-uy/ul,face=vy,dhw=.274*Math.max(0,face)/(4*TOW_R),dk2=.45+.55*face;
+      /* the door is the north point of the cylinder: where it lands across the panel (0..1 from the panel's world-left end), then flipped to screen order */
+      const dU=(1-ux/ul)/2,duc=flip?1-dU:dU;
       for(let x=x0;x<x1;x++){const c=2*x/W-1,t=(c*az-ax)/(dtx-c*dtz);if(t<t0||t>t1)continue;const tz=az+t*dtz;if(tz>=zb[x])continue;o.s.seen=true;
-        const u=flip?1-t:t,tu=Math.min(TOW_W-1,Math.max(0,(u*TOW_W)|0)),ppu=F/tz,bot=HZ+EYE*ppu,top=bot-TOW_HT*ppu,sh=TOW_HT*ppu;
+        const u=t,tu=Math.min(TOW_W-1,Math.max(0,(u*TOW_W)|0)),ppu=F/tz,bot=HZ+EYE*ppu,top=bot-TOW_HT*ppu,sh=TOW_HT*ppu;
         const y0=Math.max(0,Math.ceil(top)),y1=Math.min(H,bot);
         const inDoor=TDOOR&&face>.05&&Math.abs(u-duc)<dhw,dtop=bot-.691*ppu,du=inDoor?Math.min(TD_W-1,((u-(duc-dhw))/(2*dhw)*TD_W)|0):0;
         for(let y=y0;y<y1;y++){let t2=0,L=FOREST_L;
@@ -2209,7 +2211,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v199</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v200</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
