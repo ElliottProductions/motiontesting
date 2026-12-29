@@ -549,11 +549,13 @@ function forestFloor(){return playList().length+1}   // it comes after the floor
 function buildForest(){box=null;inDesert=false;inForest=true;pocketT=-1;if(!songHeld){songStop();songAt=null;radioObj=null}
   N=110;const c=N>>1;   // long enough for a second bunker 1,000 ft further on
   map=Array.from({length:N},(_,y)=>Uint8Array.from({length:N},(_,x)=>x==0||y==0||x==N-1||y==N-1?9:0));   // 9: invisible edge
-  TOW_R=TOW_HT*(TOW_W||768)/(TOW_H||385)/2;TOWER_AT={x:c+.5,y:N-12.5};TOWERS=[TOWER_AT,{x:c+.5,y:TOWER_AT.y-1000/FT}];   // the second one 1,000 ft straight ahead of where you start; its door on its far side (north), facing away from you
+  TOW_R=TOW_HT*(TOW_W||768)/(TOW_H||385)/2;TOWER_AT={x:c+.5,y:N-12.5};{const rr=500/FT,cx=TOWER_AT.x,cy=TOWER_AT.y-rr;TOWERS=[];   // a ring of 16, 1,000 ft across; the first is the one you start at. Every door faces the middle
+    for(let k=0;k<16;k++){const a=Math.PI/2+k*Math.PI/8,x=cx+Math.cos(a)*rr,y=cy+Math.sin(a)*rr,l=Math.hypot(cx-x,cy-y);TOWERS.push({x,y,dnx:(cx-x)/l,dny:(cy-y)/l})}
+    TOWERS[0]=TOWER_AT=Object.assign(TOWERS[0],{x:TOWER_AT.x,y:TOWER_AT.y})}
   px=c+.5;py=TOWER_AT.y-TOW_R-.55;ang=-Math.PI/2;   // the bunker's door is right behind you
   sprites=[];screens=[];goal=[-9,-9];exitWall=null;bag=[];total=0;got=0;
   scan={on:false,i:0,t:0,res:null,blip:false,locked:false};door={open:false,denyT:0,openT:0};
-  for(const T of TOWERS)sprites.push({x:T.x,y:T.y,t:'tower'});
+  for(const T of TOWERS)sprites.push({x:T.x,y:T.y,t:'tower',dnx:T.dnx,dny:T.dny});
   for(let i=0;i<Math.round(700*N*N/1681);i++){const x=1.3+Math.random()*(N-2.6),y=1.3+Math.random()*(N-2.6);if(Math.hypot(x-px,y-py)<.9||TOWERS.some(T=>Math.hypot(x-T.x,y-T.y)<TOW_R+.25))continue;
     const k=.75+Math.random()*.45;sprites.push({x,y,t:'fern',fl:Math.random()<.5?1:0,wq:.6*k,hq:.6*k*FERN_H/FERN_W})}   // ~3.5-5 ft tall: their tops stand clear of the fog
   seen=new Uint8Array(N*N);mapOX=mapOY=0;badgeT=-1;t0=performance.now()}
@@ -1378,6 +1380,13 @@ function bunkerColumn(x,perp,side,rx,ry){
   const tex=k==0?BUNKD:BUNK,tu=Math.min(BUNK_W-1,u*BUNK_W|0),yT=HZ-(BUNK_HT-EYE)*F/perp,yB=HZ+EYE*F/perp;
   for(let y=Math.max(0,Math.ceil(yT));y<Math.min(H,yB);y++){const z=EYE+(HZ-y)*perp/F,tv=Math.min(BUNK_H-1,Math.max(0,(1-z/BUNK_HT)*BUNK_H|0)),t=tex[tv*BUNK_W+tu];if(!t)continue;   // the sky round its outline: the forest shows through
     const o=shadeC(t,FOREST_L);buf[y*W+x]=z<FOG_H?fogMix(o,fogAt(perp,z)):o}}
+/* the forest's boundary: a wall of the forest photo (the seamless panorama), 36 ft tall, repeating every ~64 ft along it, fading into the white fog */
+const FWALL_HT=3;
+function forestWall(x,perp,side,rx,ry){if(perp>=DFOG_F)return;
+  const PW=PAN_W,TWW=FWALL_HT*PW/FOR_H,s=side==1?px+perp*rx:py+perp*ry;let u=((s/TWW)%1+1)%1;const tu=Math.min(PW-1,u*PW|0);
+  const yT=HZ-(FWALL_HT-EYE)*F/perp,yB=HZ+EYE*F/perp,df=dFog(perp);
+  for(let y=Math.max(0,Math.ceil(yT));y<Math.min(H,yB);y++){const z=EYE+(HZ-y)*perp/F,tv=Math.min(FOR_H-1,Math.max(0,(1-z/FWALL_HT)*FOR_H|0));
+    let o=shadeC(PAN[tv*PW+tu],FOREST_L);if(z<FOG_H)o=fogMix(o,fogAt(perp,z));buf[y*W+x]=dMix(o,df)}}
 function wallColumn(x,perp,mx,my,side,rx,ry,exitTex,fr){
   if(inForest&&BUNK&&BUNKD&&(map[my][mx]==12||map[my][mx]==13))return bunkerColumn(x,perp,side,rx,ry);
   if(map[my][mx]==6&&FOR&&exitWall)return exitColumn(x,perp,mx,my,side,rx,ry,exitTex,fr);
@@ -1582,6 +1591,7 @@ function render(now){
     bgColumn(x,rx,ry);
     if(hit==1){const perp=hperp;seen[my*N+mx]=1;zb[x]=perp;wallColumn(x,perp,mx,my,side,rx,ry,exitTex,fr)}
     else if(hit==2){zb[x]=hperp;faceColumn(x,hperp,hu,hIn,hDoor,0,1,1)}
+    else if(hit==3&&inForest&&PAN){zb[x]=hperp;forestWall(x,hperp,side,rx,ry)}
     else zb[x]=1e9;
     if(over)faceColumn(x,over.perp,over.u,over.inner,true,0,1,1);                  // the door wall over the view through it (open part left clear)
     if(part){zb[x]=Math.min(zb[x],part.perp);faceColumn(x,part.perp,part.u,false,part.door,0,box.h,box.h)}}   // the box rising out of the sand
@@ -1622,9 +1632,9 @@ function render(now){
       const x0=Math.max(0,Math.ceil(scr(t0))),x1=Math.min(W,scr(t1));
       /* the door: painted onto the panel (same depth, same ground line). It's on the cylinder's north face, so where it sits across the panel and how
          narrow it looks come from where you stand; from round the back it's gone */
-      const vy=-uy/ul,face=vy,dhw=.274*Math.max(0,face)/(4*TOW_R),dk2=.45+.55*face;
+      const dnx=o.s.dnx??0,dny=o.s.dny??-1,face=(dnx*ux+dny*uy)/ul,dhw=.274*Math.max(0,face)/(4*TOW_R),dk2=.45+.55*face;
       /* the door is the north point of the cylinder: where it lands across the panel (0..1 from the panel's world-left end), then flipped to screen order */
-      const dU=(1-ux/ul)/2,duc=flip?1-dU:dU;
+      const dU=(1+(dny*ux-dnx*uy)/ul)/2,duc=flip?1-dU:dU;
       for(let x=x0;x<x1;x++){const c=2*x/W-1,t=(c*az-ax)/(dtx-c*dtz);if(t<t0||t>t1)continue;const tz=az+t*dtz;const tf=tz-.3*TOW_R*Math.max(0,1-Math.abs(2*t-1)**2);if(tz>=zb[x]||tf>=DFOG_F)continue;o.s.seen=true;const df=dFog(tf);   /* fogged by how far its real wall is: nearer than the panel in the middle, about as far at its sides */
         const u=t,tu=Math.min(TOW_W-1,Math.max(0,(u*TOW_W)|0)),ppu=F/tz,bot=HZ+EYE*ppu,top=bot-TOW_HT*ppu,sh=TOW_HT*ppu;
         const y0=Math.max(0,Math.ceil(top)),y1=Math.min(H,bot);
@@ -2221,7 +2231,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v201</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v202</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
