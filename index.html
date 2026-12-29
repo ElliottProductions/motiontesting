@@ -1380,8 +1380,8 @@ function bunkerColumn(x,perp,side,rx,ry){
   const tex=k==0?BUNKD:BUNK,tu=Math.min(BUNK_W-1,u*BUNK_W|0),yT=HZ-(BUNK_HT-EYE)*F/perp,yB=HZ+EYE*F/perp;
   for(let y=Math.max(0,Math.ceil(yT));y<Math.min(H,yB);y++){const z=EYE+(HZ-y)*perp/F,tv=Math.min(BUNK_H-1,Math.max(0,(1-z/BUNK_HT)*BUNK_H|0)),t=tex[tv*BUNK_W+tu];if(!t)continue;   // the sky round its outline: the forest shows through
     const o=shadeC(t,FOREST_L);buf[y*W+x]=z<FOG_H?fogMix(o,fogAt(perp,z)):o}}
-/* the forest's boundary: a wall of the forest photo (the seamless panorama), 36 ft tall, repeating every ~64 ft along it, fading into the white fog */
-const FWALL_HT=3;
+/* the forest's boundary: a wall of the forest photo (the seamless panorama), 18 ft tall, repeating every ~32 ft along it, fading into the white fog */
+const FWALL_HT=1.5;   // 18 ft tall
 function forestWall(x,perp,side,rx,ry){if(perp>=DFOG_F)return;
   const PW=PAN_W,TWW=FWALL_HT*PW/FOR_H,s=side==1?px+perp*rx:py+perp*ry;let u=((s/TWW)%1+1)%1;const tu=Math.min(PW-1,u*PW|0);
   const yT=HZ-(FWALL_HT-EYE)*F/perp,yB=HZ+EYE*F/perp,df=dFog(perp);
@@ -2231,7 +2231,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v202</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v203</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
