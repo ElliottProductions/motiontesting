@@ -207,7 +207,7 @@ let TOWER=null,TOW_W=0,TOW_H=0,TDOOR=null,TD_W=0,TD_H=0;
 for(const[src,k]of[['tower.png',0],['towerdoor.png',1]]){const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=im.width;c.height=im.height;
   const g=c.getContext('2d');g.drawImage(im,0,0);const a=new Uint32Array(g.getImageData(0,0,im.width,im.height).data.buffer).map(p=>(p>>>24)>127?(p|0xff000000)>>>0:0);
   if(k){TDOOR=a;TD_W=im.width;TD_H=im.height}else{TOWER=a;TOW_W=im.width;TOW_H=im.height}};im.src=src}
-const TOW_HT=4*177/256;let TOW_R=2.76,TOWER_AT=null;   // four times the door's height (about 33 ft); its radius (set from the picture's shape when the forest's built)
+const TOW_HT=4*177/256;let TOW_R=2.76,TOWER_AT=null,TOWERS=[];   // four times the door's height (about 33 ft); its radius (set from the picture's shape when the forest's built)
 // the forest's wall: a concrete bunker, twice as tall as the door, repeated along the wall (every other one mirrored); the porthole door is in the one behind you
 let BUNK=null,BUNKD=null,BUNK_W=0,BUNK_H=0;
 for(const[src,door]of[['bunker_plain.png',0],['bunker.png',1]]){const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=BUNK_W=im.width;c.height=BUNK_H=im.height;
@@ -530,7 +530,7 @@ function drawScreens(dX,dY,pX,pY){
 // ---------- maze ----------
 let N,map,seen,goal,sprites,screens=[],px,py,ang,floor=1,score=0,hp=8,got=0,total=0,t0=0,state='title',showMap=true,phoneK=0,walk=0,mapOX=0,mapOY=0,flash=0,toastMsg=null,darkOn=true,dk=1,toast=0;
 // ---------- the desert: open sand to the horizon, a few bushes, a song coming from one of them ----------
-function buildDesert(){riseAt=0;inForest=false;TOWER_AT=null;
+function buildDesert(){riseAt=0;inForest=false;TOWER_AT=null;TOWERS=[];
   N=73;map=Array.from({length:N},(_,y)=>Uint8Array.from({length:N},(_,x)=>x==0||y==0||x==N-1||y==N-1?9:0));   // 9: invisible edge
   const c=N/2|0;px=c+.5;py=c+.5;ang=Math.random()*Math.PI*2;
   sprites=[];screens=[];goal=[-9,-9];exitWall=null;bag=[];total=0;got=0;
@@ -547,17 +547,22 @@ function buildDesert(){riseAt=0;inForest=false;TOWER_AT=null;
 const FOG_H=3/12,FOG_K=.38,FOGC=[118,128,128],FOREST_L=.82,PAN_B=80,PAN_PXR=4*(640-80)/(2*Math.PI),PAN_VXR=PAN_PXR/1.6,PAN_EYE=156;   // fog 3 ft deep; the photo goes round 4 times (its two ends blended into each other: no seam), stretched upward to fill more of the view
 function forestFloor(){return playList().length+1}   // it comes after the floors you designed
 function buildForest(){box=null;inDesert=false;inForest=true;pocketT=-1;if(!songHeld){songStop();songAt=null;radioObj=null}
-  N=41;const c=N>>1;
+  N=110;const c=N>>1;   // long enough for a second bunker 1,000 ft further on
   map=Array.from({length:N},(_,y)=>Uint8Array.from({length:N},(_,x)=>x==0||y==0||x==N-1||y==N-1?9:0));   // 9: invisible edge
-  TOW_R=TOW_HT*(TOW_W||768)/(TOW_H||385)/2;TOWER_AT={x:c+.5,y:N-12.5};
+  TOW_R=TOW_HT*(TOW_W||768)/(TOW_H||385)/2;TOWER_AT={x:c+.5,y:N-12.5};TOWERS=[TOWER_AT,{x:c+.5,y:TOWER_AT.y-1000/FT}];   // the second one 1,000 ft straight ahead of where you start; its door on its far side (north), facing away from you
   px=c+.5;py=TOWER_AT.y-TOW_R-.55;ang=-Math.PI/2;   // the bunker's door is right behind you
   sprites=[];screens=[];goal=[-9,-9];exitWall=null;bag=[];total=0;got=0;
   scan={on:false,i:0,t:0,res:null,blip:false,locked:false};door={open:false,denyT:0,openT:0};
-  sprites.push({x:TOWER_AT.x,y:TOWER_AT.y,t:'tower'});
-  for(let i=0;i<700;i++){const x=1.3+Math.random()*(N-2.6),y=1.3+Math.random()*(N-2.6);if(Math.hypot(x-px,y-py)<.9||Math.hypot(x-TOWER_AT.x,y-TOWER_AT.y)<TOW_R+.25)continue;
+  for(const T of TOWERS)sprites.push({x:T.x,y:T.y,t:'tower'});
+  for(let i=0;i<Math.round(700*N*N/1681);i++){const x=1.3+Math.random()*(N-2.6),y=1.3+Math.random()*(N-2.6);if(Math.hypot(x-px,y-py)<.9||TOWERS.some(T=>Math.hypot(x-T.x,y-T.y)<TOW_R+.25))continue;
     const k=.75+Math.random()*.45;sprites.push({x,y,t:'fern',fl:Math.random()<.5?1:0,wq:.6*k,hq:.6*k*FERN_H/FERN_W})}   // ~3.5-5 ft tall: their tops stand clear of the fog
   seen=new Uint8Array(N*N);mapOX=mapOY=0;badgeT=-1;t0=performance.now()}
 // how much fog between your eye and a point at height z (squares above the floor) that's d away (fog lies in the bottom FOG_H)
+/* Turok-style distance fog: everything fades into white, gone by 30 ft */
+const DFOG_N=.25,DFOG_F=30/FT,DFOGC=[238,240,242];
+const dFog=d=>{const t=(d-DFOG_N)/(DFOG_F-DFOG_N);return t<=0?0:t>=1?1:t*t*(3-2*t)};
+const dMix=(c,f)=>{if(f<=0)return c;const g=1-f;return(0xff000000|((((c>>16)&255)*g+DFOGC[2]*f)|0)<<16|((((c>>8)&255)*g+DFOGC[1]*f)|0)<<8|(((c&255)*g+DFOGC[0]*f)|0))>>>0};
+const DWHITE=dMix(0xff000000,1);
 const fogAt=(d,z)=>{if(z>=FOG_H)return 0;const len=d*(FOG_H-Math.max(0,z))/(EYE-Math.max(0,z));return 1-Math.exp(-len*FOG_K)};
 const fogMix=(c,f)=>{const g=1-f;return(0xff000000|((((c>>16)&255)*g+FOGC[2]*f)|0)<<16|((((c>>8)&255)*g+FOGC[1]*f)|0)<<8|(((c&255)*g+FOGC[0]*f)|0))>>>0};
 const shadeC=(c,L)=>(0xff000000|((((c>>16)&255)*L)|0)<<16|((((c>>8)&255)*L)|0)<<8|(((c&255)*L)|0))>>>0;
@@ -577,10 +582,10 @@ function forestColumn(x,rx,ry){   // the far view all round (the photo, repeatin
   panFor();const PW=PAN_W||FOR_W,SRC=PAN||FOR;let u=Math.round(Math.atan2(ry,rx)*PAN_PXR)%PW;if(u<0)u+=PW;
   for(let y=0;y<H;y++){const i=y*W+x;
     if(y<HZ){const v=panV[y];let c=SRC?(v>=0?shadeC(SRC[Math.min(FOR_H-1,v)*PW+u],FOREST_L):shadeC(canopyAt(u),FOREST_L*Math.max(.3,1+v/140))):CANOPY;   // above the photo: the canopy, a smooth darkening of the photo's top colours
-      buf[i]=gFog[y]>0?fogMix(c,gFog[y]):c;continue}
+      buf[i]=DWHITE;continue}   // the sky and far forest: all white in the fog
     const d=EYE*F/(y-HZ+.5),wx=px+d*rx,wy=py+d*ry,c=GROUND?GROUND[((wy*128)&255)*256+((wx*128)&255)]:0xff203020;
-    buf[i]=fogMix(shadeC(c,FOREST_L*GROUND_L),gFog[y])}}
-function build(){box=null;inDesert=false;inForest=false;TOWER_AT=null;pocketT=-1;if(floor===forestFloor()){buildForest();return}if(!songHeld){songStop();songAt=null;radioObj=null}
+    buf[i]=d>=DFOG_F?DWHITE:dMix(fogMix(shadeC(c,FOREST_L*GROUND_L),gFog[y]),dFog(d))}}
+function build(){box=null;inDesert=false;inForest=false;TOWER_AT=null;TOWERS=[];pocketT=-1;if(floor===forestFloor()){buildForest();return}if(!songHeld){songStop();songAt=null;radioObj=null}
   {const plan=floorPlan(floor);if(plan&&loadFloor(plan))return}   // a floor you designed
   N=Math.min(19+floor*4,43)|1;
   map=Array.from({length:N},()=>new Uint8Array(N).fill(1));
@@ -1111,7 +1116,7 @@ function drawCal(now){const G='#4dff8a',S=Math.min(W*.55,H*.42),cx=W/2,cy=H*.36,
   const vg=ctx.createRadialGradient(cx,H/2,Math.min(W,H)*.35,cx,H/2,Math.max(W,H)*.75);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(0,0,0,.75)');ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);ctx.restore()}
 
 // ---------- update ----------
-const solid=(x,y)=>map[y|0][x|0]>0||boxSolid(x,y)||(inForest&&TOWER_AT&&Math.hypot(x-TOWER_AT.x,y-TOWER_AT.y)<TOW_R);   // (in the forest: the round bunker)
+const solid=(x,y)=>map[y|0][x|0]>0||boxSolid(x,y)||(inForest&&TOWERS.some(T=>Math.hypot(x-T.x,y-T.y)<TOW_R));   // (in the forest: the round bunker)
 function boxSolid(x,y){if(!box)return false;const lx=x-box.x,ly=y-box.y;if(lx<0||ly<0||lx>=1||ly>=1)return false;
   if(box.h<1)return true;const T=.1;if(lx>T&&lx<1-T&&ly>T&&ly<1-T)return false;
   const onDoor=box.dx==1?lx>=1-T:box.dx==-1?lx<=T:box.dy==1?ly>=1-T:ly<=T,lat=box.dx?ly:lx;
@@ -1583,7 +1588,7 @@ function render(now){
   if(!inDesert&&!inForest){ceilPanels(dX,dY,pX,pY);floorGlow(dX,dY,pX,pY)}
   // sprites
   const inv=1/(pX*dY-dX*pY);
-  const list=sprites.filter(s=>s.t!='lamp').map(s=>{const sx=s.x-px,sy=s.y-py;return{s,tx:inv*(dY*sx-dX*sy),ty:inv*(-pY*sx+pX*sy)}}).filter(o=>o.ty>.1).sort((a,b)=>b.ty-a.ty);
+  const list=sprites.filter(s=>s.t!='lamp'&&(!inForest||s.t=='tower'||Math.abs(s.x-px)+Math.abs(s.y-py)<DFOG_F*1.5)).map(s=>{const sx=s.x-px,sy=s.y-py;return{s,tx:inv*(dY*sx-dX*sy),ty:inv*(-pY*sx+pX*sy)}}).filter(o=>o.ty>.1).sort((a,b)=>b.ty-a.ty);
   for(const o of list){
     if(o.s.t=='radio'||o.s.t=='robot'){const rb=o.s.t=='robot';let TX=o.s.alt&&RADIO2?RADIO2:RADIO,TW=o.s.alt&&RADIO2?RAD2_W:RAD_W,TH=o.s.alt&&RADIO2?RAD2_H:RAD_H,wq=o.s.wq,hq=o.s.hq,hc=.5,flip=false,sink=.04;
       if(rb){let fi=Math.min(4,Math.floor(o.s.st));
@@ -1620,20 +1625,20 @@ function render(now){
       const vy=-uy/ul,face=vy,dhw=.274*Math.max(0,face)/(4*TOW_R),dk2=.45+.55*face;
       /* the door is the north point of the cylinder: where it lands across the panel (0..1 from the panel's world-left end), then flipped to screen order */
       const dU=(1-ux/ul)/2,duc=flip?1-dU:dU;
-      for(let x=x0;x<x1;x++){const c=2*x/W-1,t=(c*az-ax)/(dtx-c*dtz);if(t<t0||t>t1)continue;const tz=az+t*dtz;if(tz>=zb[x])continue;o.s.seen=true;
+      for(let x=x0;x<x1;x++){const c=2*x/W-1,t=(c*az-ax)/(dtx-c*dtz);if(t<t0||t>t1)continue;const tz=az+t*dtz;const tf=tz-.3*TOW_R*Math.max(0,1-Math.abs(2*t-1)**2);if(tz>=zb[x]||tf>=DFOG_F)continue;o.s.seen=true;const df=dFog(tf);   /* fogged by how far its real wall is: nearer than the panel in the middle, about as far at its sides */
         const u=t,tu=Math.min(TOW_W-1,Math.max(0,(u*TOW_W)|0)),ppu=F/tz,bot=HZ+EYE*ppu,top=bot-TOW_HT*ppu,sh=TOW_HT*ppu;
         const y0=Math.max(0,Math.ceil(top)),y1=Math.min(H,bot);
         const inDoor=TDOOR&&face>.05&&Math.abs(u-duc)<dhw,dtop=bot-.691*ppu,du=inDoor?Math.min(TD_W-1,((u-(duc-dhw))/(2*dhw)*TD_W)|0):0;
         for(let y=y0;y<y1;y++){let t2=0,L=FOREST_L;
           if(inDoor&&y>=dtop){t2=TDOOR[Math.min(TD_H-1,((y-dtop)*TD_H/(.691*ppu))|0)*TD_W+du];L=FOREST_L*dk2}
           if(!t2){t2=TOWER[Math.min(TOW_H-1,((y-top)*TOW_H/sh)|0)*TOW_W+tu];L=FOREST_L}
-          if(!t2)continue;const z=EYE+(HZ-y)*tz/F,cc=shadeC(t2,L);buf[y*W+x]=z<FOG_H?fogMix(cc,fogAt(tz,z)):cc}}
+          if(!t2)continue;const z=EYE+(HZ-y)*tz/F,cc=shadeC(t2,L);buf[y*W+x]=dMix(z<FOG_H?fogMix(cc,fogAt(tz,z)):cc,df)}}
       continue}
-    if(o.s.t=='fern'){if(!FERN)continue;const tex=FERN[o.s.fl],sw=o.s.wq*F/o.ty,sh=o.s.hq*F/o.ty,scx=W/2*(1+o.tx/o.ty),bot=HZ+EYE*F/o.ty,top=bot-sh;
+    if(o.s.t=='fern'){if(!FERN||o.ty>=DFOG_F)continue;const dfF=dFog(o.ty);const tex=FERN[o.s.fl],sw=o.s.wq*F/o.ty,sh=o.s.hq*F/o.ty,scx=W/2*(1+o.tx/o.ty),bot=HZ+EYE*F/o.ty,top=bot-sh;
       const x0=Math.max(0,Math.ceil(scx-sw/2)),x1=Math.min(W,scx+sw/2),y0=Math.max(0,Math.ceil(top)),y1=Math.min(H,bot);
       for(let x=x0;x<x1;x++){if(o.ty>=zb[x])continue;o.s.seen=true;const tx=Math.min(FERN_W-1,((x-(scx-sw/2))*FERN_W/sw)|0);
         for(let y=y0;y<y1;y++){const c=tex[Math.min(FERN_H-1,((y-top)*FERN_H/sh)|0)*FERN_W+tx];if(!c)continue;const z=EYE+(HZ-y)*o.ty/F;   // its height here: the lower part sits in the fog
-          const cc=shadeC(c,Math.min(1.25,FOREST_L*FERN_L));buf[y*W+x]=z<FOG_H?fogMix(cc,fogAt(o.ty,z)):cc}}
+          const cc=shadeC(c,Math.min(1.25,FOREST_L*FERN_L));buf[y*W+x]=dMix(z<FOG_H?fogMix(cc,fogAt(o.ty,z)):cc,dfF)}}
       continue}
     if(o.s.t=='bush'){if(!BUSH)continue;const tex=BUSH[o.s.fl],sw=o.s.wq*F/o.ty,sh=o.s.hq*F/o.ty,scx=W/2*(1+o.tx/o.ty),bot=HZ+EYE*F/o.ty,top=bot-sh;
       const x0=Math.max(0,Math.ceil(scx-sw/2)),x1=Math.min(W,scx+sw/2),y0=Math.max(0,Math.ceil(top)),y1=Math.min(H,bot);
@@ -1788,7 +1793,7 @@ function drawPhone(){
      m.globalCompositeOperation='source-over'}
     m.fillStyle='#4dff8a';for(let y=Y0;y<=Y1;y++)for(let x=X0;x<=X1;x++)if(map[y][x]==6&&seen[y*N+x])m.fillRect(x-.01,y-.01,1.02,1.02)}
   else for(let y=Y0;y<=Y1;y++)for(let x=X0;x<=X1;x++){const v=map[y][x];if(!v||v==9||!shown(x,y))continue;m.fillStyle=v==6?'#4dff8a':'#62c4e6';m.fillRect(x-.01,y-.01,1.02,1.02)}
-  if(inForest&&TOWER_AT){m.fillStyle='#62c4e6';m.beginPath();m.arc(TOWER_AT.x,TOWER_AT.y,TOW_R,0,7);m.fill()}   // the round bunker
+  if(inForest)for(const T of TOWERS){m.fillStyle='#62c4e6';m.beginPath();m.arc(T.x,T.y,TOW_R,0,7);m.fill()}   // the round bunker
   if(inDesert){const r=Math.max(.2,1.3/cs);m.fillStyle='#5dea8c';   // bushes you've seen: small dots that stay visible when zoomed out
     for(const b of sprites)if((b.t=='bush'||b.t=='radio')&&b.seen){m.beginPath();m.arc(b.x,b.y,r*(b.t=='radio'?.8:b.wq/.42),0,7);m.fill()}
     if(box&&box.h>.05){m.strokeStyle='#62c4e6';m.lineWidth=Math.max(.12,1/cs);m.strokeRect(box.x+.08,box.y+.08,.84,.84);   // the box, with its doors marked
@@ -1797,6 +1802,11 @@ function drawPhone(){
   {const ax=ox+cs*(c*px-sn*py-ucc),ay=oy+cs*(sn*px+c*py-vcc);   // you
    m.fillStyle=MAP_YOU;m.beginPath();m.moveTo(ax,ay-3);m.lineTo(ax+2.2,ay+2.2);m.lineTo(ax,ay+1);m.lineTo(ax-2.2,ay+2.2);m.closePath();m.fill()}
   }
+  if(inForest){   // the forest: no signal, just static (fresh every frame, in 2-px grains, with a faint rolling band)
+    m.setTransform(1,0,0,1,0,0);const id=m.createImageData(mw,mh),D=id.data,band=(performance.now()/9)%(mh+40)-20;
+    for(let y=0;y<mh;y+=2){const bk=Math.abs(y-band)<10?1.35:1;for(let x=0;x<mw;x+=2){const v=Math.min(255,(Math.random()*Math.random()*300*bk)|0),r=v*.8|0,g=v*.9|0;
+      for(let k=0;k<4;k++){const yy=y+(k>>1),xx=x+(k&1);if(yy>=mh||xx>=mw)continue;const i=(yy*mw+xx)*4;D[i]=r;D[i+1]=g;D[i+2]=v;D[i+3]=255}}}
+    m.putImageData(id,0,0)}
   for(const[g,f]of[[glowA,4],[glowB,2]]){const gw=Math.max(1,mw/f|0),gh=Math.max(1,mh/f|0);if(g.width!=gw||g.height!=gh){g.width=gw;g.height=gh}
     const gc=g.getContext('2d');gc.imageSmoothingEnabled=true;gc.clearRect(0,0,gw,gh);gc.drawImage(mapCv,0,0,gw,gh)}
   // compose screen image (map + glow), then fit it to the tilted glass
@@ -2211,7 +2221,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v200</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v201</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
