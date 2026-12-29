@@ -560,8 +560,8 @@ function buildForest(){box=null;inDesert=false;inForest=true;pocketT=-1;if(!song
     const k=.75+Math.random()*.45;sprites.push({x,y,t:'fern',fl:Math.random()<.5?1:0,wq:.6*k,hq:.6*k*FERN_H/FERN_W})}   // ~3.5-5 ft tall: their tops stand clear of the fog
   seen=new Uint8Array(N*N);mapOX=mapOY=0;badgeT=-1;t0=performance.now()}
 // how much fog between your eye and a point at height z (squares above the floor) that's d away (fog lies in the bottom FOG_H)
-/* Turok-style distance fog: everything fades into white, gone by 30 ft */
-const DFOG_N=.25,DFOG_F=30/FT,DFOGC=[238,240,242];
+/* Turok-style distance fog: everything fades into white, gone by 50 ft (a circle 100 ft across). It goes by true distance from you, not depth straight ahead, so the clear patch is round */
+const DFOG_N=.25,DFOG_F=50/FT,DFOGC=[238,240,242];
 const dFog=d=>{const t=(d-DFOG_N)/(DFOG_F-DFOG_N);return t<=0?0:t>=1?1:t*t*(3-2*t)};
 const dMix=(c,f)=>{if(f<=0)return c;const g=1-f;return(0xff000000|((((c>>16)&255)*g+DFOGC[2]*f)|0)<<16|((((c>>8)&255)*g+DFOGC[1]*f)|0)<<8|(((c&255)*g+DFOGC[0]*f)|0))>>>0};
 const DWHITE=dMix(0xff000000,1);
@@ -582,11 +582,12 @@ let PAN=null,PAN_W=0;function panFor(){if(PAN||!FOR)return;PAN_W=FOR_W-PAN_B;PAN
     PAN[y*PAN_W+x]=c}}
 function forestColumn(x,rx,ry){   // the far view all round (the photo, repeating seamlessly), canopy above it; the forest floor, in fog
   panFor();const PW=PAN_W||FOR_W,SRC=PAN||FOR;let u=Math.round(Math.atan2(ry,rx)*PAN_PXR)%PW;if(u<0)u+=PW;
+  const rk=Math.hypot(rx,ry);   // depth straight ahead -> true distance, along this column
   for(let y=0;y<H;y++){const i=y*W+x;
     if(y<HZ){const v=panV[y];let c=SRC?(v>=0?shadeC(SRC[Math.min(FOR_H-1,v)*PW+u],FOREST_L):shadeC(canopyAt(u),FOREST_L*Math.max(.3,1+v/140))):CANOPY;   // above the photo: the canopy, a smooth darkening of the photo's top colours
       buf[i]=DWHITE;continue}   // the sky and far forest: all white in the fog
     const d=EYE*F/(y-HZ+.5),wx=px+d*rx,wy=py+d*ry,c=GROUND?GROUND[((wy*128)&255)*256+((wx*128)&255)]:0xff203020;
-    buf[i]=d>=DFOG_F?DWHITE:dMix(fogMix(shadeC(c,FOREST_L*GROUND_L),gFog[y]),dFog(d))}}
+    const dr=d*rk;buf[i]=dr>=DFOG_F?DWHITE:dMix(fogMix(shadeC(c,FOREST_L*GROUND_L),gFog[y]),dFog(dr))}}
 function build(){box=null;inDesert=false;inForest=false;TOWER_AT=null;TOWERS=[];pocketT=-1;if(floor===forestFloor()){buildForest();return}if(!songHeld){songStop();songAt=null;radioObj=null}
   {const plan=floorPlan(floor);if(plan&&loadFloor(plan))return}   // a floor you designed
   N=Math.min(19+floor*4,43)|1;
@@ -1382,9 +1383,9 @@ function bunkerColumn(x,perp,side,rx,ry){
     const o=shadeC(t,FOREST_L);buf[y*W+x]=z<FOG_H?fogMix(o,fogAt(perp,z)):o}}
 /* the forest's boundary: a wall of the forest photo (the seamless panorama), 18 ft tall, repeating every ~32 ft along it, fading into the white fog */
 const FWALL_HT=1.5;   // 18 ft tall
-function forestWall(x,perp,side,rx,ry){if(perp>=DFOG_F)return;
+function forestWall(x,perp,side,rx,ry){const dr=perp*Math.hypot(rx,ry);if(dr>=DFOG_F)return;
   const PW=PAN_W,TWW=FWALL_HT*PW/FOR_H,s=side==1?px+perp*rx:py+perp*ry;let u=((s/TWW)%1+1)%1;const tu=Math.min(PW-1,u*PW|0);
-  const yT=HZ-(FWALL_HT-EYE)*F/perp,yB=HZ+EYE*F/perp,df=dFog(perp);
+  const yT=HZ-(FWALL_HT-EYE)*F/perp,yB=HZ+EYE*F/perp,df=dFog(dr);
   for(let y=Math.max(0,Math.ceil(yT));y<Math.min(H,yB);y++){const z=EYE+(HZ-y)*perp/F,tv=Math.min(FOR_H-1,Math.max(0,(1-z/FWALL_HT)*FOR_H|0));
     let o=shadeC(PAN[tv*PW+tu],FOREST_L);if(z<FOG_H)o=fogMix(o,fogAt(perp,z));buf[y*W+x]=dMix(o,df)}}
 function wallColumn(x,perp,mx,my,side,rx,ry,exitTex,fr){
@@ -1635,7 +1636,7 @@ function render(now){
       const dnx=o.s.dnx??0,dny=o.s.dny??-1,face=(dnx*ux+dny*uy)/ul,dhw=.274*Math.max(0,face)/(4*TOW_R),dk2=.45+.55*face;
       /* the door is the north point of the cylinder: where it lands across the panel (0..1 from the panel's world-left end), then flipped to screen order */
       const dU=(1+(dny*ux-dnx*uy)/ul)/2,duc=flip?1-dU:dU;
-      for(let x=x0;x<x1;x++){const c=2*x/W-1,t=(c*az-ax)/(dtx-c*dtz);if(t<t0||t>t1)continue;const tz=az+t*dtz;const tf=tz-.3*TOW_R*Math.max(0,1-Math.abs(2*t-1)**2);if(tz>=zb[x]||tf>=DFOG_F)continue;o.s.seen=true;const df=dFog(tf);   /* fogged by how far its real wall is: nearer than the panel in the middle, about as far at its sides */
+      for(let x=x0;x<x1;x++){const c=2*x/W-1,t=(c*az-ax)/(dtx-c*dtz);if(t<t0||t>t1)continue;const tz=az+t*dtz;const tf=tz*Math.hypot(dX+pX*c,dY+pY*c)-.3*TOW_R*Math.max(0,1-Math.abs(2*t-1)**2);if(tz>=zb[x]||tf>=DFOG_F)continue;o.s.seen=true;const df=dFog(tf);   /* fogged by how far its real wall is: nearer than the panel in the middle, about as far at its sides */
         const u=t,tu=Math.min(TOW_W-1,Math.max(0,(u*TOW_W)|0)),ppu=F/tz,bot=HZ+EYE*ppu,top=bot-TOW_HT*ppu,sh=TOW_HT*ppu;
         const y0=Math.max(0,Math.ceil(top)),y1=Math.min(H,bot);
         const inDoor=TDOOR&&face>.05&&Math.abs(u-duc)<dhw,dtop=bot-.691*ppu,du=inDoor?Math.min(TD_W-1,((u-(duc-dhw))/(2*dhw)*TD_W)|0):0;
@@ -1644,7 +1645,7 @@ function render(now){
           if(!t2){t2=TOWER[Math.min(TOW_H-1,((y-top)*TOW_H/sh)|0)*TOW_W+tu];L=FOREST_L}
           if(!t2)continue;const z=EYE+(HZ-y)*tz/F,cc=shadeC(t2,L);buf[y*W+x]=dMix(z<FOG_H?fogMix(cc,fogAt(tz,z)):cc,df)}}
       continue}
-    if(o.s.t=='fern'){if(!FERN||o.ty>=DFOG_F)continue;const dfF=dFog(o.ty);const tex=FERN[o.s.fl],sw=o.s.wq*F/o.ty,sh=o.s.hq*F/o.ty,scx=W/2*(1+o.tx/o.ty),bot=HZ+EYE*F/o.ty,top=bot-sh;
+    if(o.s.t=='fern'){const fd=Math.hypot(o.s.x-px,o.s.y-py);if(!FERN||fd>=DFOG_F)continue;const dfF=dFog(fd);const tex=FERN[o.s.fl],sw=o.s.wq*F/o.ty,sh=o.s.hq*F/o.ty,scx=W/2*(1+o.tx/o.ty),bot=HZ+EYE*F/o.ty,top=bot-sh;
       const x0=Math.max(0,Math.ceil(scx-sw/2)),x1=Math.min(W,scx+sw/2),y0=Math.max(0,Math.ceil(top)),y1=Math.min(H,bot);
       for(let x=x0;x<x1;x++){if(o.ty>=zb[x])continue;o.s.seen=true;const tx=Math.min(FERN_W-1,((x-(scx-sw/2))*FERN_W/sw)|0);
         for(let y=y0;y<y1;y++){const c=tex[Math.min(FERN_H-1,((y-top)*FERN_H/sh)|0)*FERN_W+tx];if(!c)continue;const z=EYE+(HZ-y)*o.ty/F;   // its height here: the lower part sits in the fog
@@ -2231,7 +2232,7 @@ if(!desertDone){buildDesert();introClear()}else build();state='title';layout();n
 requestAnimationFrame(loop);
 }
 </script>
-<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v203</div>
+<div id="ver" style="position:fixed;left:6px;top:6px;font:10px monospace;color:#9fb3d0;z-index:99;pointer-events:none">v204</div>
 <script>{const v=document.getElementById('ver'),c=document.getElementById('c');if(v&&c&&c.parentElement){c.parentElement.appendChild(v);v.style.cssText='position:absolute;left:6px;top:5px;font:10px monospace;color:#9fb3d0;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 0 2px #000'}}</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})})</script>
 </body>
